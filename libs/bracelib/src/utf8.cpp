@@ -2,6 +2,7 @@
 
 #include "bracelib/errors.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <system_error>
@@ -62,17 +63,6 @@ std::size_t valid_sequence_length(std::string_view rest) {
     return lead.length;
 }
 
-bool is_valid_utf8(std::string_view text) {
-    while (!text.empty()) {
-        const std::size_t length = valid_sequence_length(text);
-        if (length == 0) {
-            return false;
-        }
-        text.remove_prefix(length);
-    }
-    return true;
-}
-
 std::string string_from_u8(const std::u8string& text) {
     return {text.begin(), text.end()};
 }
@@ -98,13 +88,11 @@ std::string convert_to_utf8(Conversion conversion) {
 
 constexpr std::uint8_t first_printable = 0x20;
 constexpr std::uint8_t delete_character = 0x7F;
+constexpr char ascii_case_offset = 'a' - 'A';
+constexpr std::string_view ellipsis = "...";
 // C1 controls U+0080 to U+009F are encoded as C2 80 to C2 9F.
 constexpr std::uint8_t c1_lead_byte = 0xC2;
 constexpr std::uint8_t last_c1_second_byte = 0x9F;
-
-bool is_control_byte(std::uint8_t byte) noexcept {
-    return byte < first_printable || byte == delete_character;
-}
 
 bool is_c1_control(std::string_view sequence) noexcept {
     return sequence.size() == 2 && static_cast<std::uint8_t>(sequence.front()) == c1_lead_byte &&
@@ -132,6 +120,17 @@ std::string escape_control_byte(std::uint8_t byte) {
 }
 
 } // namespace
+
+bool is_valid_utf8(std::string_view text) {
+    while (!text.empty()) {
+        const std::size_t length = valid_sequence_length(text);
+        if (length == 0) {
+            return false;
+        }
+        text.remove_prefix(length);
+    }
+    return true;
+}
 
 std::filesystem::path path_from_utf8(std::string_view text) {
     if (!is_valid_utf8(text)) {
@@ -164,7 +163,7 @@ std::string escape_for_terminal(std::string_view text) {
             continue;
         }
         const std::string_view sequence = text.substr(0, length);
-        if (length == 1 && is_control_byte(first_byte)) {
+        if (length == 1 && is_ascii_control(text.front())) {
             escaped += escape_control_byte(first_byte);
         } else if (is_c1_control(sequence)) {
             escaped += hex_escape(first_byte);
@@ -175,6 +174,38 @@ std::string escape_for_terminal(std::string_view text) {
         text.remove_prefix(length);
     }
     return escaped;
+}
+
+bool is_ascii_control(char c) noexcept {
+    const auto byte = static_cast<std::uint8_t>(c);
+    return byte < first_printable || byte == delete_character;
+}
+
+char to_lower_ascii(char c) noexcept {
+    return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ascii_case_offset) : c;
+}
+
+std::string lower_ascii(std::string_view text) {
+    std::string lowered(text);
+    std::ranges::transform(lowered, lowered.begin(), to_lower_ascii);
+    return lowered;
+}
+
+std::string shorten_utf8(std::string_view text, std::size_t max_bytes) {
+    if (text.size() <= max_bytes) {
+        return std::string(text);
+    }
+    // text[length] is the first byte left out; while it continues a character, that character
+    // started inside the kept part and has to go too.
+    std::size_t length = max_bytes;
+    while (length > 0 && is_continuation_byte(static_cast<std::uint8_t>(text.at(length)))) {
+        --length;
+    }
+    return std::string(text.substr(0, length)) + std::string(ellipsis);
+}
+
+std::string quoted_excerpt(std::string_view text, std::size_t max_bytes) {
+    return "`" + shorten_utf8(text, max_bytes) + "`";
 }
 
 } // namespace brace

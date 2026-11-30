@@ -1,14 +1,20 @@
 #pragma once
 
+#include <cstddef>
 #include <filesystem>
 #include <string>
 #include <string_view>
 
 namespace brace {
 
-// Conversions between UTF-8 strings and paths. On Windows std::filesystem::path(std::string)
+// Text helpers: UTF-8 checks, path conversions, terminal escaping and short quotes for messages.
+
+// Paths: on Windows std::filesystem::path(std::string)
 // reads the string in the ANSI code page, which breaks non-ASCII names; these go through
 // char8_t so every platform treats the bytes as UTF-8.
+
+// True when `text` is well-formed UTF-8: no overlong forms, surrogates or values above U+10FFFF.
+[[nodiscard]] bool is_valid_utf8(std::string_view text);
 
 // Throws Error when `text` is not valid UTF-8 or contains a NUL. Callers handling a value the
 // user typed rethrow it as UsageError.
@@ -26,5 +32,20 @@ namespace brace {
 // not valid UTF-8 as `\xNN`. Text from brace.toml or the file system can then not move the
 // cursor, start an escape sequence or fake a line of brace output.
 [[nodiscard]] std::string escape_for_terminal(std::string_view text);
+
+// True for the C0 control characters (below U+0020, tab included) and DEL.
+[[nodiscard]] bool is_ascii_control(char c) noexcept;
+
+// A to Z become a to z; every other byte, including those of multi-byte characters, is kept.
+[[nodiscard]] char to_lower_ascii(char c) noexcept;
+[[nodiscard]] std::string lower_ascii(std::string_view text);
+
+// `text` cut to at most `max_bytes` bytes followed by "...", or `text` itself when it fits. The
+// cut never falls inside a multi-byte character, so the result stays valid UTF-8.
+[[nodiscard]] std::string shorten_utf8(std::string_view text, std::size_t max_bytes);
+
+// shorten_utf8 in backticks, for quoting file contents or user input in an error message
+// without letting a huge value flood the line.
+[[nodiscard]] std::string quoted_excerpt(std::string_view text, std::size_t max_bytes);
 
 } // namespace brace

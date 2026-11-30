@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <filesystem>
 #include <stdexcept>
 #include <string>
@@ -22,7 +23,7 @@ public:
 // A place in a file. Line 0 means the problem is with the file as a whole.
 struct SourceLocation {
     std::filesystem::path file;
-    int line = 0;
+    std::size_t line = 0;
 };
 
 // "<file>:<line>", or "<file>" when the line is unknown. Forward slashes on every platform.

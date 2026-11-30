@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -196,6 +197,63 @@ TEST(EscapeForTerminal, ShowsAnEightBitCsiByteAsHex) {
 TEST(Utf8Path, RejectsAPathThatIsOnlyANul) {
     EXPECT_EQ(error_from([] { (void)brace::path_from_utf8(std::string("\0", 1)); }),
               "a path contains a NUL character; remove it");
+}
+
+TEST(QuotedExcerpt, QuotesShortTextWhole) {
+    EXPECT_EQ(brace::quoted_excerpt("libs/core", 9), "`libs/core`");
+}
+
+TEST(QuotedExcerpt, CutsLongTextAndMarksTheCut) {
+    EXPECT_EQ(brace::quoted_excerpt("libs/core", 4), "`libs...`");
+}
+
+TEST(QuotedExcerpt, QuotesEmptyText) {
+    EXPECT_EQ(brace::quoted_excerpt("", 4), "``");
+}
+
+TEST(QuotedExcerpt, NeverCutsInsideAMultiByteCharacter) {
+    // Three bytes of "a", then U+65E5 (three bytes): the limit falls after its first byte.
+    const std::string text = "aaa\xe6\x97\xa5z";
+
+    EXPECT_EQ(brace::quoted_excerpt(text, 4), "`aaa...`");
+    EXPECT_EQ(brace::quoted_excerpt(text, 5), "`aaa...`");
+    EXPECT_EQ(brace::quoted_excerpt(text, 6), "`aaa\xe6\x97\xa5...`");
+}
+
+TEST(QuotedExcerpt, KeepsEveryCutOfMixedTextValidUtf8) {
+    for (std::size_t limit = 0; limit <= non_ascii_name.size(); ++limit) {
+        EXPECT_TRUE(brace::is_valid_utf8(brace::quoted_excerpt(non_ascii_name, limit)))
+            << "limit " << limit;
+    }
+}
+
+TEST(ShortenUtf8, LeavesTextThatFitsUnchanged) {
+    EXPECT_EQ(brace::shorten_utf8("core", 4), "core");
+}
+
+TEST(ShortenUtf8, KeepsAFourByteCharacterOnlyWhenItFits) {
+    const std::string text = "\xf0\x9f\x98\x80\xf0\x9f\x98\x80";
+
+    EXPECT_EQ(brace::shorten_utf8(text, 7), "\xf0\x9f\x98\x80...");
+    EXPECT_EQ(brace::shorten_utf8(text, 3), "...");
+}
+
+TEST(LowerAscii, LowersOnlyAsciiLetters) {
+    EXPECT_EQ(brace::lower_ascii("Core-LIB_9 \xc3\x84"), "core-lib_9 \xc3\x84");
+}
+
+TEST(LowerAscii, LeavesTheCharactersNextToTheLetterRangesAlone) {
+    EXPECT_EQ(brace::lower_ascii("@[`{"), "@[`{");
+}
+
+TEST(IsAsciiControl, CoversC0AndDeleteOnly) {
+    EXPECT_TRUE(brace::is_ascii_control('\0'));
+    EXPECT_TRUE(brace::is_ascii_control('\t'));
+    EXPECT_TRUE(brace::is_ascii_control('\x1f'));
+    EXPECT_TRUE(brace::is_ascii_control('\x7f'));
+    EXPECT_FALSE(brace::is_ascii_control(' '));
+    EXPECT_FALSE(brace::is_ascii_control('~'));
+    EXPECT_FALSE(brace::is_ascii_control('\xc2'));
 }
 
 } // namespace

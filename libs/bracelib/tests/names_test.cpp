@@ -54,7 +54,7 @@ TEST(ValidateName, NamesTheValueAndTheRuleForABadCharacter) {
 TEST(ValidateName, ReportsTheLengthOfALongNameAndEchoesOnlyItsStart) {
     EXPECT_EQ(validation_message(std::string(65, 'a')),
               "member name `" + std::string(64, 'a') +
-                  "`... is 65 characters long; use at most 64");
+                  "...` is 65 characters long; use at most 64");
 }
 
 TEST(ValidateName, ExplainsWhyDoubleUnderscoresAreRejected) {
@@ -244,7 +244,7 @@ TEST(ValidateName, TruncatesAHugeRejectedNameInTheMessage) {
     const std::string name(100000, 'a');
 
     EXPECT_EQ(validation_message(name), "member name `" + std::string(64, 'a') +
-                                            "`... is 100000 characters long; use at most 64");
+                                            "...` is 100000 characters long; use at most 64");
 }
 
 TEST(ValidateName, RejectsASingleSeparatorAfterALetter) {

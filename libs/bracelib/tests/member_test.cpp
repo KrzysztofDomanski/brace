@@ -1,5 +1,6 @@
 #include "bracelib/errors.hpp"
 #include "bracelib/member.hpp"
+#include "bracelib/utf8.hpp"
 
 #include <gtest/gtest.h>
 
@@ -42,6 +43,19 @@ TEST(ParseKind, ReportsFileLineAndAllowedValues) {
     } catch (const brace::ManifestError& error) {
         EXPECT_STREQ(error.what(), "libs/core/brace.toml:3: unknown kind `lib`; use \"app\", "
                                    "\"static\" or \"shared\"");
+    }
+}
+
+TEST(ParseKind, ShortensAHugeKindInTheMessage) {
+    const std::string kind(100000, 'k');
+
+    try {
+        (void)brace::parse_kind(kind, manifest_line);
+        FAIL() << "a huge kind accepted";
+    } catch (const brace::ManifestError& error) {
+        EXPECT_EQ(std::string(error.what()), "libs/core/brace.toml:3: unknown kind `" +
+                                                 std::string(40, 'k') +
+                                                 "...`; use \"app\", \"static\" or \"shared\"");
     }
 }
 
@@ -92,6 +106,22 @@ TEST(ParseKind, ReportsAFileWithoutALine) {
     } catch (const brace::ManifestError& error) {
         EXPECT_STREQ(error.what(),
                      "brace.toml: unknown kind `dll`; use \"app\", \"static\" or \"shared\"");
+    }
+}
+
+TEST(ParseKind, CutsAHugeNonAsciiKindAtACharacterBoundary) {
+    std::string kind;
+    for (int i = 0; i < 1000; ++i) {
+        kind += "\xe6\x97\xa5";
+    }
+
+    try {
+        (void)brace::parse_kind(kind, manifest_line);
+        FAIL() << "a huge kind accepted";
+    } catch (const brace::ManifestError& error) {
+        EXPECT_EQ(std::string(error.what()), "libs/core/brace.toml:3: unknown kind `" +
+                                                 kind.substr(0, 39) +
+                                                 "...`; use \"app\", \"static\" or \"shared\"");
     }
 }
 

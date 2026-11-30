@@ -1,0 +1,328 @@
+#include "bracelib/workspace.hpp"
+
+#include "bracelib/errors.hpp"
+#include "bracelib/names.hpp"
+#include "bracelib/toml.hpp"
+#include "bracelib/utf8.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <fstream>
+#include <set>
+#include <system_error>
+
+namespace brace {
+
+namespace {
+
+constexpr std::array supported_standards{17, 20, 23};
+constexpr int default_standard = 20;
+constexpr std::string_view default_version = "0.1.0";
+constexpr std::string_view default_profile = "dev";
+constexpr std::size_t max_quoted_path_length = 64;
+// A brace.toml is a few hundred bytes. The cap stops a hostile checkout from making brace read a
+// file of any size into memory.
+constexpr std::size_t max_manifest_bytes = std::size_t{1024} * 1024;
+constexpr std::size_t manifest_chunk_bytes = std::size_t{16} * 1024;
+
+[[noreturn]] void throw_unreadable(const std::filesystem::path& file) {
+    throw Error("could not read " + generic_utf8_from_path(file) +
+                "; check that it exists and is readable");
+}
+
+// `file` is where the manifest is on disk; `shown_as` is how error messages name it.
+std::string read_manifest_text(const std::filesystem::path& file,
+                               const std::filesystem::path& shown_as) {
+    std::ifstream stream(file, std::ios::binary);
+    if (!stream) {
+        throw_unreadable(file);
+    }
+    // Reading in chunks stops at the cap even when the reported size is wrong or the file grows.
+    std::string text;
+    std::array<char, manifest_chunk_bytes> chunk{};
+    while (stream) {
+        stream.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+        text.append(chunk.data(), static_cast<std::size_t>(stream.gcount()));
+        if (text.size() > max_manifest_bytes) {
+            throw ManifestError({.file = shown_as},
+                                "the file is larger than 1 MiB, far more than a brace.toml "
+                                "needs; check that it is the right file");
+        }
+    }
+    if (stream.bad()) {
+        throw_unreadable(file);
+    }
+    return text;
+}
+
+bool is_existing_file(const std::filesystem::path& file) {
+    std::error_code error;
+    return std::filesystem::is_regular_file(file, error);
+}
+
+bool is_symbolic_link(const std::filesystem::path& file) {
+    std::error_code error;
+    return std::filesystem::is_symlink(std::filesystem::symlink_status(file, error));
+}
+
+// The member folder is checked to stay inside the root, but a manifest that is itself a link
+// could still point anywhere, and parse errors quote the text they fail on.
+void refuse_linked_manifest(const std::filesystem::path& file,
+                            const std::filesystem::path& shown_as) {
+    if (is_symbolic_link(file)) {
+        throw ManifestError({.file = shown_as},
+                            "the manifest is a symbolic link; replace it with a regular file");
+    }
+}
+
+TomlDocument read_manifest(const std::filesystem::path& file,
+                           const std::filesystem::path& shown_as) {
+    refuse_linked_manifest(file, shown_as);
+    return parse_toml(read_manifest_text(file, shown_as), shown_as);
+}
+
+std::filesystem::path normalized_absolute(const std::filesystem::path& path) {
+    std::filesystem::path normal = std::filesystem::absolute(path).lexically_normal();
+    // lexically_normal keeps a trailing separator ("C:/a/b/"), whose parent is "C:/a/b" again.
+    if (!normal.has_filename() && normal.has_relative_path()) {
+        normal = normal.parent_path();
+    }
+    return normal;
+}
+
+std::string in_backticks(std::string_view text) {
+    return quoted_excerpt(text, max_quoted_path_length);
+}
+
+SourceLocation location_of(const TomlDocument& document, std::string_view table,
+                           std::string_view key) {
+    const TomlValue* value = document.find(table, key);
+    return {.file = document.file(), .line = value == nullptr ? 0 : value->first_line};
+}
+
+// validate_name throws UsageError, which would make the CLI blame the command line; a bad name
+// in a manifest is reported at its line instead. The ManifestError is thrown after the handler
+// ends because clang's AddressSanitizer on Windows aborts on a throw inside a catch block.
+void validate_manifest_name(std::string_view name, std::string_view what,
+                            const SourceLocation& location) {
+    std::string problem;
+    try {
+        validate_name(name, what);
+    } catch (const UsageError& error) {
+        problem = error.what();
+    }
+    if (!problem.empty()) {
+        throw ManifestError(location, problem);
+    }
+}
+
+bool is_profile_name(std::string_view profile) {
+    return !profile.empty() && std::ranges::all_of(profile, [](char c) {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+               c == '_' || c == '-';
+    });
+}
+
+// Windows drops a trailing dot or space, so `libs/a.` would open `libs/a`. Refusing both also
+// rules out `.` and `..`.
+bool is_safe_path_segment(std::string_view segment) {
+    return !segment.empty() && segment.back() != '.' && segment.back() != ' ' &&
+           std::ranges::none_of(
+               segment, [](char c) { return is_ascii_control(c) || c == '\\' || c == ':'; });
+}
+
+// Relative, `/`-separated and free of `.`, `..`, drive letters and control characters, so the
+// path cannot name anything outside the root before links are considered.
+bool is_safe_member_path(std::string_view path) {
+    while (true) {
+        const std::size_t slash = path.find('/');
+        if (!is_safe_path_segment(path.substr(0, slash))) {
+            return false;
+        }
+        if (slash == std::string_view::npos) {
+            return true;
+        }
+        path.remove_prefix(slash + 1);
+    }
+}
+
+// True when `inner` is strictly below `outer` once links are resolved.
+bool resolves_inside(const std::filesystem::path& outer, const std::filesystem::path& inner) {
+    const std::filesystem::path relative =
+        std::filesystem::weakly_canonical(inner).lexically_relative(
+            std::filesystem::weakly_canonical(outer));
+    return !relative.empty() && *relative.begin() != ".." && relative != ".";
+}
+
+std::filesystem::path member_path(const std::filesystem::path& root, std::string_view entry,
+                                  const SourceLocation& location) {
+    if (!is_safe_member_path(entry)) {
+        throw ManifestError(location, "member path " + in_backticks(entry) +
+                                          " must be a relative path such as `libs/core`: "
+                                          "folder names joined by single `/`, with no `.`, "
+                                          "`..`, `\\` or `:`, and no name ending in `.` or a "
+                                          "space");
+    }
+    std::filesystem::path path = path_from_utf8(entry);
+    if (!resolves_inside(root, root / path)) {
+        throw ManifestError(location, "member path " + in_backticks(entry) +
+                                          " leads outside the workspace through a link; "
+                                          "move the member inside the workspace");
+    }
+    return path;
+}
+
+Member load_member(const std::filesystem::path& root, std::string_view entry,
+                   const SourceLocation& listed_at) {
+    Member member;
+    member.path = member_path(root, entry, listed_at);
+    const std::filesystem::path manifest = member.path / manifest_file_name;
+    refuse_linked_manifest(root / manifest, manifest);
+    if (!is_existing_file(root / manifest)) {
+        throw ManifestError(listed_at, generic_utf8_from_path(manifest) +
+                                           " not found; create it, or remove " +
+                                           in_backticks(entry) + " from members");
+    }
+    const TomlDocument document =
+        parse_toml(read_manifest_text(root / manifest, manifest), manifest);
+    member.name = document.require_string("package", "name");
+    validate_manifest_name(member.name, "member name", location_of(document, "package", "name"));
+    member.kind = parse_kind(document.require_string("package", "kind"),
+                             location_of(document, "package", "kind"));
+    return member;
+}
+
+std::vector<Member> load_members(const std::filesystem::path& root, const TomlDocument& document) {
+    const std::vector<std::string> entries = document.require_string_array("workspace", "members");
+    const SourceLocation listed_at = location_of(document, "workspace", "members");
+    std::set<std::string, std::less<>> seen_paths;
+    std::vector<Member> members;
+    for (const std::string& entry : entries) {
+        if (!seen_paths.insert(entry).second) {
+            throw ManifestError(listed_at, in_backticks(entry) +
+                                               " is listed twice in members; remove one entry");
+        }
+        Member member = load_member(root, entry, listed_at);
+        const auto same_name = std::ranges::find_if(members, [&](const Member& other) {
+            return lower_ascii(other.name) == lower_ascii(member.name);
+        });
+        if (same_name != members.end()) {
+            throw ManifestError({.file = member.path / manifest_file_name},
+                                "members " + generic_utf8_from_path(same_name->path) + " and " +
+                                    generic_utf8_from_path(member.path) + " are both named " +
+                                    in_backticks(member.name) + "; rename one of them");
+        }
+        members.push_back(std::move(member));
+    }
+    return members;
+}
+
+int read_standard(const TomlDocument& document) {
+    const std::optional<std::int64_t> value = document.optional_integer("workspace", "std");
+    if (!value) {
+        return default_standard;
+    }
+    if (std::ranges::find(supported_standards, *value) == supported_standards.end()) {
+        throw ManifestError(location_of(document, "workspace", "std"),
+                            "`std` must be 17, 20 or 23");
+    }
+    return static_cast<int>(*value);
+}
+
+std::string read_default_profile(const TomlDocument& document) {
+    const std::optional<std::string> profile = document.optional_string("profile", "default");
+    if (!profile) {
+        return std::string(default_profile);
+    }
+    if (!is_profile_name(*profile)) {
+        throw ManifestError(location_of(document, "profile", "default"),
+                            "`default` in [profile] must be a preset name made of letters, "
+                            "digits, `_` and `-`, such as \"dev\"");
+    }
+    return *profile;
+}
+
+bool has_workspace_table(const std::filesystem::path& manifest) {
+    return read_manifest(manifest, manifest).has_table("workspace");
+}
+
+std::string member_names(const Workspace& workspace) {
+    std::string names;
+    for (const Member& member : workspace.members) {
+        if (!names.empty()) {
+            names += ", ";
+        }
+        names += member.name;
+    }
+    return names;
+}
+
+} // namespace
+
+std::optional<std::filesystem::path> find_workspace_root(const std::filesystem::path& start) {
+    std::filesystem::path folder = normalized_absolute(start);
+    while (true) {
+        const std::filesystem::path manifest = folder / manifest_file_name;
+        if (is_existing_file(manifest) && has_workspace_table(manifest)) {
+            return folder;
+        }
+        if (!folder.has_relative_path()) {
+            return std::nullopt;
+        }
+        folder = folder.parent_path();
+    }
+}
+
+Workspace load_workspace(const std::filesystem::path& root) {
+    const std::filesystem::path manifest(manifest_file_name);
+    const TomlDocument document = read_manifest(root / manifest, manifest);
+    if (!document.has_table("workspace")) {
+        throw ManifestError({.file = manifest},
+                            "missing the [workspace] table; add it with `name` and `members`");
+    }
+    Workspace workspace;
+    workspace.root = normalized_absolute(root);
+    workspace.name = document.require_string("workspace", "name");
+    validate_manifest_name(workspace.name, "workspace name",
+                           location_of(document, "workspace", "name"));
+    workspace.version =
+        document.optional_string("workspace", "version").value_or(std::string(default_version));
+    workspace.cxx_std = read_standard(document);
+    workspace.default_profile = read_default_profile(document);
+    workspace.members = load_members(workspace.root, document);
+    return workspace;
+}
+
+Workspace require_workspace(const std::filesystem::path& cwd) {
+    const std::optional<std::filesystem::path> root = find_workspace_root(cwd);
+    if (!root) {
+        throw Error("not inside a brace workspace (no brace.toml with [workspace] found)");
+    }
+    return load_workspace(*root);
+}
+
+const Member& find_member(const Workspace& workspace, std::string_view name) {
+    const auto member = std::ranges::find(workspace.members, name, &Member::name);
+    if (member != workspace.members.end()) {
+        return *member;
+    }
+    if (workspace.members.empty()) {
+        throw UsageError("no member named " + in_backticks(name) +
+                         "; the workspace has no members yet, add one with `brace add`");
+    }
+    throw UsageError("no member named " + in_backticks(name) +
+                     ". Members: " + member_names(workspace));
+}
+
+std::vector<const Member*> app_members(const Workspace& workspace) {
+    std::vector<const Member*> apps;
+    for (const Member& member : workspace.members) {
+        if (member.kind == MemberKind::app) {
+            apps.push_back(&member);
+        }
+    }
+    return apps;
+}
+
+} // namespace brace

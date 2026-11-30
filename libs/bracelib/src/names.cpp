@@ -1,6 +1,7 @@
 #include "bracelib/names.hpp"
 
 #include "bracelib/errors.hpp"
+#include "bracelib/utf8.hpp"
 
 #include <algorithm>
 #include <array>
@@ -93,10 +94,6 @@ constexpr auto dashboard_steps = std::to_array<std::string_view>({
 
 constexpr char ascii_case_offset = 'a' - 'A';
 
-char to_lower_ascii(char c) noexcept {
-    return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ascii_case_offset) : c;
-}
-
 char to_upper_ascii(char c) noexcept {
     return c >= 'a' && c <= 'z' ? static_cast<char>(c - ascii_case_offset) : c;
 }
@@ -112,12 +109,6 @@ bool is_name_character(char c) noexcept {
 bool matches_name_pattern(std::string_view name) noexcept {
     return !name.empty() && is_ascii_letter(name.front()) &&
            std::ranges::all_of(name, is_name_character);
-}
-
-std::string lower_ascii(std::string_view text) {
-    std::string lowered(text);
-    std::ranges::transform(lowered, lowered.begin(), to_lower_ascii);
-    return lowered;
 }
 
 template <std::size_t Size>
@@ -140,23 +131,16 @@ bool is_windows_device_name(std::string_view name) {
     return contains(windows_device_names, lower_ascii(name));
 }
 
+// Echoes at most max_name_length bytes of a rejected name, so a huge argument or manifest value
+// does not flood the error line.
 std::string in_backticks(std::string_view text) {
-    return "`" + std::string(text) + "`";
-}
-
-// Echoes at most max_name_length characters of a rejected name, so a huge argument or manifest
-// value does not flood the error line.
-std::string shown_name(std::string_view name) {
-    if (name.size() <= max_name_length) {
-        return in_backticks(name);
-    }
-    return in_backticks(name.substr(0, max_name_length)) + "...";
+    return quoted_excerpt(text, max_name_length);
 }
 
 } // namespace
 
 void validate_name(std::string_view name, std::string_view what) {
-    const std::string subject = std::string(what) + " " + shown_name(name);
+    const std::string subject = std::string(what) + " " + in_backticks(name);
     if (name.empty()) {
         throw UsageError(std::string(what) + " must not be empty");
     }
