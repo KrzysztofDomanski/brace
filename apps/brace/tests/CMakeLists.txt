@@ -5,3 +5,5 @@ brace_add_tests(brace
         ${brace_test_sources}
     LINK
         brace_core)
+
+add_subdirectory(integration)
