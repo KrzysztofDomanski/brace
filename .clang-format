@@ -19,13 +19,10 @@ NamespaceIndentation: None
 SortIncludes: CaseSensitive
 IncludeBlocks: Regroup
 IncludeCategories:
-  # Third-party headers in angle brackets with a slash or extension (gtest, CLI11).
-  - Regex: '^<(gtest|gmock|CLI)/'
-    Priority: 2
   # Standard library headers.
   - Regex: '^<[a-z_]+>$'
     Priority: 3
-  # Everything else in angle brackets.
+  # Other headers in angle brackets, such as GoogleTest.
   - Regex: '^<'
     Priority: 2
   # Project headers in quotes come first.

@@ -28,6 +28,7 @@ function(brace_add_library name type)
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
         LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+    _brace_set_install_rpath(${name})
     install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
     set_property(GLOBAL APPEND PROPERTY BRACE_EXPORTED_TARGETS ${name})
 endfunction()
@@ -58,12 +59,30 @@ function(brace_add_app name)
     add_executable(${name} ${arg_MAIN})
     target_link_libraries(${name} PRIVATE ${name}_core)
     brace_member_options(${name})
+    _brace_set_install_rpath(${name})
     install(TARGETS ${name} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endfunction()
 
+# CMake drops the build RPATH on install, and installed apps go to bin/ while
+# shared libraries go to lib/. Without this, an unpacked package's app could
+# not find the workspace's own shared libraries on Linux or macOS. Windows
+# needs nothing: DLLs are installed to bin/ next to the app.
+function(_brace_set_install_rpath target)
+    if(APPLE)
+        set(origin "@loader_path")
+    elseif(UNIX)
+        set(origin "$ORIGIN")
+    else()
+        return()
+    endif()
+    set_target_properties(${target} PROPERTIES
+        INSTALL_RPATH "${origin}/../${CMAKE_INSTALL_LIBDIR}")
+endfunction()
+
 # brace_add_tests(<member> SOURCES <files>... LINK <targets>...)
-# Builds <member>_tests and registers each test case with the label <member>,
-# so `ctest -L ^<member>$` runs one member's tests.
+# Builds <member>_tests and registers each test case as <member>.<Suite>.<Test>
+# with the label <member>, so `ctest -L ^<member>$` runs one member's tests and
+# two members may use the same suite and test names.
 function(brace_add_tests member)
     cmake_parse_arguments(PARSE_ARGV 1 arg "" "" "SOURCES;LINK")
     add_executable(${member}_tests ${arg_SOURCES})
@@ -71,6 +90,7 @@ function(brace_add_tests member)
     brace_member_options(${member}_tests)
     gtest_discover_tests(${member}_tests
         DISCOVERY_MODE PRE_TEST
+        TEST_PREFIX "${member}."
         PROPERTIES LABELS ${member})
 endfunction()
 

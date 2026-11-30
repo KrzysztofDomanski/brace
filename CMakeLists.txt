@@ -28,6 +28,7 @@ endif()
 
 include(FetchContent)
 if(BUILD_TESTING)
+    # GoogleTest defaults to the static CRT on MSVC; match the /MD runtime the members use.
     set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
     set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(googletest

@@ -1,0 +1,3 @@
+[package]
+name = "@@NAME@@"
+kind = "app"

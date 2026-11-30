@@ -1,0 +1,8 @@
+[workspace]
+name = "@@WS@@"
+version = "0.1.0"
+std = @@STD@@
+members = ["@@MEMBER_PATH@@"]
+
+[profile]
+default = "dev"
