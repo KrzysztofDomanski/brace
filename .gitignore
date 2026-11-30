@@ -1,0 +1,10 @@
+/build/
+/out/
+/.cache/
+/CMakeUserPresets.json
+compile_commands.json
+.vs/
+.vscode/
+.idea/
+*.swp
+.DS_Store

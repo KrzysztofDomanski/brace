@@ -1,0 +1,8 @@
+[workspace]
+name = "brace"
+version = "0.1.0"
+std = 20
+members = ["libs/bracelib", "apps/brace"]
+
+[profile]
+default = "dev"
