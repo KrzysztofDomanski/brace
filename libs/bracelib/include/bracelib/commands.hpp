@@ -23,6 +23,21 @@ namespace brace {
 // Builds, then runs ctest for the preset or the sanitizer's preset (R11). Returns ctest's exit
 // code.
 [[nodiscard]] int run_test(Context& ctx, const TestRequest& request);
+// Builds `dev` and runs its tests under Valgrind's memcheck, or with `run_app` runs one app under
+// Valgrind (R12). Returns ctest's or the program's exit code.
+[[nodiscard]] int run_valgrind(Context& ctx, const ValgrindRequest& request);
+// Runs the tests under asan, tsan and valgrind where the host has them and prints a table (R13).
+// Returns 1 when any of them failed, else 0.
+[[nodiscard]] int run_check(Context& ctx, const CheckRequest& request);
+// Builds the coverage preset, runs the tests and writes a report with gcovr or llvm-cov (R15).
+// Returns the first failing child's exit code, else 0, also when no report tool is installed.
+[[nodiscard]] int run_coverage(Context& ctx, const CoverageRequest& request);
+// Formats the members' sources with clang-format, or with `check` lists the files that need it
+// (R14). Returns 1 when `check` finds any.
+[[nodiscard]] int run_fmt(Context& ctx, const FmtRequest& request);
+// Runs clang-tidy over the members' translation units with build/dev's compilation database
+// (R14). Returns the first failing clang-tidy exit code, else 0.
+[[nodiscard]] int run_lint(Context& ctx, const LintRequest& request);
 // Deletes build/, or build/<profile>, never following links out of it (R16).
 [[nodiscard]] int run_clean(Context& ctx, const CleanRequest& request);
 

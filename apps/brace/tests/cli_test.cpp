@@ -341,6 +341,51 @@ TEST(CliParse, RunKeepsAnEmptyArgumentAfterTheSeparator) {
     EXPECT_EQ(request.args, (std::vector<std::string>{"", "b c"}));
 }
 
+TEST(CliParse, ValgrindRunTakesTheMemberAndTheProgramsArguments) {
+    const auto request = parsed_request<brace::ValgrindRequest>(
+        {"valgrind", "--run", "-p", "server", "--", "--port", "8080"});
+
+    EXPECT_TRUE(request.run_app);
+    EXPECT_EQ(request.member, std::optional<std::string>("server"));
+    EXPECT_EQ(request.args, (std::vector<std::string>{"--port", "8080"}));
+}
+
+TEST(CliParse, ValgrindWithoutRunRunsTheTests) {
+    const auto request = parsed_request<brace::ValgrindRequest>({"valgrind"});
+
+    EXPECT_FALSE(request.run_app);
+    EXPECT_FALSE(request.member.has_value());
+    EXPECT_TRUE(request.args.empty());
+}
+
+TEST(CliParse, FmtTakesCheckAndMember) {
+    const auto request = parsed_request<brace::FmtRequest>({"fmt", "--check", "-p", "core"});
+
+    EXPECT_TRUE(request.check);
+    EXPECT_EQ(request.member, std::optional<std::string>("core"));
+}
+
+TEST(CliParse, FmtWithoutCheckRewritesFiles) {
+    const auto request = parsed_request<brace::FmtRequest>({"fmt"});
+
+    EXPECT_FALSE(request.check);
+    EXPECT_FALSE(request.member.has_value());
+}
+
+TEST(CliParse, LintTakesFixAndMember) {
+    const auto request = parsed_request<brace::LintRequest>({"lint", "--fix", "--member", "core"});
+
+    EXPECT_TRUE(request.fix);
+    EXPECT_EQ(request.member, std::optional<std::string>("core"));
+}
+
+TEST(CliParse, CoverageTakesNoArguments) {
+    const Parsed parsed = parse({"coverage", "extra"});
+
+    EXPECT_EQ(parsed.outcome.exit_code, 2);
+    EXPECT_TRUE(is_single_error_line(parsed.err)) << parsed.err;
+}
+
 TEST(CliParse, TestWithoutOptionsUsesTheDefaults) {
     const auto request = parsed_request<brace::TestRequest>({"test"});
 
@@ -452,6 +497,31 @@ TEST(CliParse, CheckSplitsTheOnlyList) {
     const auto request = parsed_request<brace::CheckRequest>({"check", "--only", "asan,valgrind"});
 
     EXPECT_EQ(request.only, (std::vector<std::string>{"asan", "valgrind"}));
+}
+
+TEST(CliParse, CheckWithoutOnlyRunsEverything) {
+    const auto request = parsed_request<brace::CheckRequest>({"check"});
+
+    EXPECT_TRUE(request.only.empty());
+}
+
+TEST(CliParse, CheckJoinsRepeatedOnlyOptions) {
+    const auto request =
+        parsed_request<brace::CheckRequest>({"check", "--only", "asan", "--only", "tsan,valgrind"});
+
+    EXPECT_EQ(request.only, (std::vector<std::string>{"asan", "tsan", "valgrind"}));
+}
+
+TEST(CliParse, CheckOnlyWithAnEmptyItemIsAUsageError) {
+    for (const std::string list : {"asan,", ",asan", "asan,,tsan", ","}) {
+        const Parsed parsed = parse({"check", "--only", list});
+
+        EXPECT_FALSE(parsed.outcome.invocation.has_value()) << list;
+        EXPECT_EQ(parsed.outcome.exit_code, 2) << list;
+        EXPECT_EQ(parsed.err, "error: --only `" + list +
+                                  "` has an empty item; separate the checks with single commas, "
+                                  "as in `asan,valgrind`\n");
+    }
 }
 
 TEST(CliParse, SeparatorIsAUsageErrorForCommandsThatPassNothingOn) {

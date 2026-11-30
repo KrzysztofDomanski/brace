@@ -42,7 +42,8 @@ find_workspace_root(const std::filesystem::path& start);
 
 // Why `entry` cannot be a member folder of the workspace at `root`, or nothing when it can. These
 // are the rules load_workspace applies to the members array: relative, `/`-separated, no `.` or
-// `..`, no folder name ending in `.` or a space, and inside the root once links are followed.
+// `..`, no folder name starting with `-` or `@` or ending in `.` or a space, and inside the root
+// once links are followed.
 // `brace add --path` checks the same rules before it writes anything.
 [[nodiscard]] std::optional<std::string> member_path_problem(const std::filesystem::path& root,
                                                              std::string_view entry);

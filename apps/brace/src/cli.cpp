@@ -1,5 +1,6 @@
 #include "brace/cli.hpp"
 
+#include "bracelib/analysis.hpp"
 #include "bracelib/context.hpp"
 #include "bracelib/dispatch.hpp"
 #include "bracelib/environment.hpp"
@@ -93,7 +94,7 @@ struct OptionValues {
     TestRequest test;
     std::optional<std::string> test_sanitize;
     ValgrindRequest valgrind;
-    CheckRequest check;
+    std::vector<std::string> check_only;
     FmtRequest fmt;
     LintRequest lint;
     CleanRequest clean;
@@ -317,8 +318,10 @@ CommandEntry register_test(CLI::App& app, OptionValues& values) {
 }
 
 CommandEntry register_valgrind(CLI::App& app, OptionValues& values) {
-    CLI::App* command = add_command(app, "valgrind", "Run the tests or an app under Valgrind",
-                                    "brace valgrind --run -p server");
+    CLI::App* command = add_command(
+        app, "valgrind",
+        "Run the tests or an app under Valgrind; arguments after -- go to ctest or the app",
+        "brace valgrind --run -p server");
     command->add_flag("--run", values.valgrind.run_app, "Run one app instead of the tests");
     add_member_option(*command, values.valgrind.member,
                       "Only this member's tests, or with --run the app to run");
@@ -334,13 +337,19 @@ CommandEntry register_valgrind(CLI::App& app, OptionValues& values) {
 CommandEntry register_check(CLI::App& app, OptionValues& values) {
     CLI::App* command = add_command(app, "check", "Run the tests under every available analysis",
                                     "brace check --only asan,valgrind");
-    command
-        ->add_option("--only", values.check.only, "Comma-separated subset of asan, tsan, valgrind")
-        ->delimiter(',');
+    // Split by brace rather than CLI11, which drops empty items: `asan,` must be an error, not
+    // a request for asan alone.
+    command->add_option("--only", values.check_only,
+                        "Comma-separated subset of asan, tsan, valgrind");
     return {.command = command,
             .takes_passthrough = false,
             .to_request = [&values](const std::vector<std::string>& /*args*/) {
-                return Request{values.check};
+                CheckRequest request;
+                for (const std::string& list : values.check_only) {
+                    const std::vector<std::string> names = split_check_list(list);
+                    request.only.insert(request.only.end(), names.begin(), names.end());
+                }
+                return Request{std::move(request)};
             }};
 }
 

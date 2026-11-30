@@ -133,7 +133,7 @@ TEST(PresetUnavailableReason, CoverageIsNotAvailableOnWindows) {
 
     EXPECT_EQ(preset_unavailable_reason("coverage", windows),
               "the coverage preset needs GCC or Clang on Linux or macOS and is not available on "
-              "Windows");
+              "Windows; run `brace coverage` on Linux, macOS or WSL");
     EXPECT_EQ(preset_unavailable_reason("coverage", linux_host), std::nullopt);
 }
 

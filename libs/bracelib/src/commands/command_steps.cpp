@@ -1,5 +1,7 @@
 #include "command_steps.hpp"
 
+#include "bracelib/sources.hpp"
+#include "bracelib/tools.hpp"
 #include "bracelib/utf8.hpp"
 #include "bracelib/workspace.hpp"
 
@@ -9,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <vector>
 
 namespace brace {
 
@@ -95,6 +98,34 @@ void report_created_workspace(Context& ctx, const Member& member, std::string_vi
         ctx.console().info("  cd " + shell_word(folder_to_enter));
     }
     ctx.console().info(is_library(member.kind) ? "  brace test" : "  brace run");
+}
+
+std::string require_llvm_tool(const Context& ctx, std::string_view tool,
+                              std::string_view variable) {
+    const std::string program = tool_name_with_override(ctx.env(), tool, variable);
+    const std::string name(variable);
+    // tool_name_with_override treats an empty value as unset, and so does this check.
+    const bool overridden = !ctx.env().get(variable).value_or("").empty();
+    const std::string hint =
+        overridden ? name + " names it; correct that path, or unset " + name + " to use " +
+                         std::string(tool) + " from PATH"
+                   : "install LLVM or set " + name + " to the path of " + std::string(tool);
+    (void)require_tool(ctx.tools(), program, hint);
+    return program;
+}
+
+int run_in_batches(Context& ctx, const Command& base, const std::vector<std::string>& files) {
+    int first_failure = 0;
+    for (const std::vector<std::string>& batch : batch_arguments(files, max_batch_length)) {
+        Command command = base;
+        command.args.insert(command.args.end(), batch.begin(), batch.end());
+        ctx.console().command(command);
+        const int exit_code = ctx.runner().run(command);
+        if (first_failure == 0) {
+            first_failure = exit_code;
+        }
+    }
+    return first_failure;
 }
 
 } // namespace brace

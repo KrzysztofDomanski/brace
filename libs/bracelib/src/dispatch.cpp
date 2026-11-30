@@ -1,21 +1,12 @@
 #include "bracelib/dispatch.hpp"
 
 #include "bracelib/commands.hpp"
-#include "bracelib/errors.hpp"
 
-#include <string>
-#include <string_view>
 #include <variant>
 
 namespace brace {
 
 namespace {
-
-// The CLI already parses these commands so `brace --help` documents all of them. Until each one
-// has its command file, asking for it fails here, in this one place.
-[[noreturn]] void refuse_unavailable(std::string_view command) {
-    throw Error("`brace " + std::string(command) + "` is not available in this build of brace yet");
-}
 
 struct CommandRunner {
     Context* ctx;
@@ -26,11 +17,11 @@ struct CommandRunner {
     int operator()(const BuildRequest& request) const { return run_build(*ctx, request); }
     int operator()(const RunRequest& request) const { return run_run(*ctx, request); }
     int operator()(const TestRequest& request) const { return run_test(*ctx, request); }
-    int operator()(const ValgrindRequest& /*request*/) const { refuse_unavailable("valgrind"); }
-    int operator()(const CheckRequest& /*request*/) const { refuse_unavailable("check"); }
-    int operator()(const FmtRequest& /*request*/) const { refuse_unavailable("fmt"); }
-    int operator()(const LintRequest& /*request*/) const { refuse_unavailable("lint"); }
-    int operator()(const CoverageRequest& /*request*/) const { refuse_unavailable("coverage"); }
+    int operator()(const ValgrindRequest& request) const { return run_valgrind(*ctx, request); }
+    int operator()(const CheckRequest& request) const { return run_check(*ctx, request); }
+    int operator()(const FmtRequest& request) const { return run_fmt(*ctx, request); }
+    int operator()(const LintRequest& request) const { return run_lint(*ctx, request); }
+    int operator()(const CoverageRequest& request) const { return run_coverage(*ctx, request); }
     int operator()(const CleanRequest& request) const { return run_clean(*ctx, request); }
 };
 

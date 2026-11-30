@@ -3,15 +3,17 @@
 #include "bracelib/context.hpp"
 #include "bracelib/file_transaction.hpp"
 #include "bracelib/member.hpp"
+#include "bracelib/process.hpp"
 
 #include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace brace {
 
-// Steps that `new`, `init` and `add` share.
+// Steps that several commands share.
 
 // `path` as the user should see it: relative to the current folder when it is below it,
 // otherwise absolute, with forward slashes.
@@ -43,5 +45,16 @@ void write_or_show_plan(Context& ctx, FileTransaction& transaction,
 // `folder_to_enter` is empty when the workspace is the current folder.
 void report_created_workspace(Context& ctx, const Member& member, std::string_view workspace_name,
                               const std::string& folder_to_enter);
+
+// The program to run for an LLVM tool that `variable` can replace, such as clang-format and
+// BRACE_CLANG_FORMAT. Throws Error when it cannot be found, with a hint that fits whether the
+// variable is set.
+[[nodiscard]] std::string require_llvm_tool(const Context& ctx, std::string_view tool,
+                                            std::string_view variable);
+
+// Runs `base` once per batch of `files`, each batch appended to its arguments and kept under the
+// command-line limit. Every batch runs; returns the first non-zero exit code, or 0.
+[[nodiscard]] int run_in_batches(Context& ctx, const Command& base,
+                                 const std::vector<std::string>& files);
 
 } // namespace brace

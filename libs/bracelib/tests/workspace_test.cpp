@@ -321,8 +321,8 @@ TEST_P(UnsafeMemberPath, IsRejectedBeforeAnyFileIsRead) {
     EXPECT_EQ(manifest_error(temp.path()),
               "brace.toml:3: member path `" + std::string(GetParam().entry) +
                   "` must be a relative path such as `libs/core`: folder names joined by "
-                  "single `/`, with no `.`, `..`, `\\` or `:`, and no name ending in `.` or a "
-                  "space");
+                  "single `/`, with no `.`, `..`, `\\` or `:`, no name starting with `-` or "
+                  "`@`, and no name ending in `.` or a space");
 }
 
 INSTANTIATE_TEST_SUITE_P(LoadWorkspace, UnsafeMemberPath,
@@ -336,7 +336,10 @@ INSTANTIATE_TEST_SUITE_P(LoadWorkspace, UnsafeMemberPath,
                                          UnsafePathCase{"trailing_slash", "libs/core/"},
                                          UnsafePathCase{"double_slash", "libs//core"},
                                          UnsafePathCase{"trailing_dot", "libs/core."},
-                                         UnsafePathCase{"trailing_space", "libs /core"}),
+                                         UnsafePathCase{"trailing_space", "libs /core"},
+                                         UnsafePathCase{"option", "--files=n"},
+                                         UnsafePathCase{"inner_option", "libs/-core"},
+                                         UnsafePathCase{"response_file", "@libs/core"}),
                          [](const testing::TestParamInfo<UnsafePathCase>& info) {
                              return std::string(info.param.name);
                          });
@@ -601,8 +604,8 @@ TEST(LoadWorkspace, QuotesALongNonAsciiMemberPathWithoutSplittingACharacter) {
 
     EXPECT_EQ(message, "brace.toml:3: member path `" + entry.substr(0, 63) +
                            "...` must be a relative path such as `libs/core`: folder names "
-                           "joined by single `/`, with no `.`, `..`, `\\` or `:`, and no name "
-                           "ending in `.` or a space");
+                           "joined by single `/`, with no `.`, `..`, `\\` or `:`, no name "
+                           "starting with `-` or `@`, and no name ending in `.` or a space");
     EXPECT_TRUE(brace::is_valid_utf8(message));
 }
 
@@ -916,8 +919,18 @@ TEST(MemberPathProblem, ExplainsAPathThatClimbsOut) {
     EXPECT_EQ(brace::member_path_problem(temp.path(), "../x"),
               std::optional<std::string>(
                   "member path `../x` must be a relative path such as `libs/core`: folder names "
-                  "joined by single `/`, with no `.`, `..`, `\\` or `:`, and no name ending in "
-                  "`.` or a space"));
+                  "joined by single `/`, with no `.`, `..`, `\\` or `:`, no name starting with "
+                  "`-` or `@`, and no name ending in `.` or a space"));
+}
+
+TEST(MemberPathProblem, RefusesFolderNamesAToolWouldReadAsAnOptionOrResponseFile) {
+    const brace::TempDir temp;
+
+    EXPECT_TRUE(brace::member_path_problem(temp.path(), "--files=n").has_value());
+    EXPECT_TRUE(brace::member_path_problem(temp.path(), "libs/--load=x").has_value());
+    EXPECT_TRUE(brace::member_path_problem(temp.path(), "@args").has_value());
+    EXPECT_EQ(brace::member_path_problem(temp.path(), "libs/core-2"), std::nullopt);
+    EXPECT_EQ(brace::member_path_problem(temp.path(), "libs/a@b"), std::nullopt);
 }
 
 TEST(MemberPathProblem, ExplainsALinkThatLeadsOut) {

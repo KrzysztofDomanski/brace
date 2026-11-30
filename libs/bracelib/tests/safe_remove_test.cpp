@@ -145,6 +145,104 @@ TEST(CleanTarget, AcceptsAPresetLinkThatStaysInsideTheBuildFolder) {
     EXPECT_EQ(clean_target(fixture.workspace, "dev"), fixture.build() / "dev");
 }
 
+std::string real_build_folder_error(const Workspace& workspace, const fs::path& below) {
+    try {
+        (void)real_build_folder(workspace, "coverage", below);
+    } catch (const Error& error) {
+        return error.what();
+    }
+    return "accepted";
+}
+
+TEST(RealBuildFolder, IsTheFolderBelowThePresetFolder) {
+    const CleanFixture fixture;
+    fs::create_directories(fixture.build() / "coverage" / "profiles");
+
+    EXPECT_EQ(real_build_folder(fixture.workspace, "coverage", "profiles"),
+              fixture.build() / "coverage" / "profiles");
+    EXPECT_EQ(real_build_folder(fixture.workspace, "coverage", {}), fixture.build() / "coverage");
+}
+
+TEST(RealBuildFolder, AcceptsFoldersThatDoNotExistYet) {
+    const CleanFixture fixture;
+
+    EXPECT_EQ(real_build_folder(fixture.workspace, "coverage", "html"),
+              fixture.build() / "coverage" / "html");
+}
+
+TEST(RealBuildFolder, RefusesALinkedBuildFolder) {
+    const CleanFixture fixture;
+    fs::create_directories(fixture.outside / "coverage" / "profiles");
+    if (!make_junction(fixture.root, "build", utf8_from_path(fixture.outside)) &&
+        !make_directory_symlink(fixture.outside, fixture.build())) {
+        GTEST_SKIP() << "this system does not let the test create links";
+    }
+
+    EXPECT_EQ(real_build_folder_error(fixture.workspace, "profiles"),
+              "build is a link, a junction or a file, not a folder; brace writes and deletes only "
+              "inside real build folders, so remove it and run the command again");
+}
+
+TEST(RealBuildFolder, RefusesALinkedPresetFolderEvenWhenItStaysInsideBuild) {
+    const CleanFixture fixture;
+    fs::create_directories(fixture.build() / "real");
+    if (!make_junction(fixture.build(), "coverage", "real") &&
+        !make_directory_symlink(fixture.build() / "real", fixture.build() / "coverage")) {
+        GTEST_SKIP() << "this system does not let the test create links";
+    }
+
+    EXPECT_EQ(real_build_folder_error(fixture.workspace, "profiles"),
+              "build/coverage is a link, a junction or a file, not a folder; brace writes and "
+              "deletes only inside real build folders, so remove it and run the command again");
+}
+
+TEST(RealBuildFolder, RefusesAFolderBelowThatIsAFile) {
+    const CleanFixture fixture;
+    write_file(fixture.build() / "coverage" / "html", "not a folder");
+
+    EXPECT_NE(real_build_folder_error(fixture.workspace, "html"), "accepted");
+}
+
+TEST(RemoveFilesWithExtension, RemovesOnlyThoseFilesAtAnyDepth) {
+    CleanFixture fixture;
+    const fs::path build = fixture.build() / "coverage";
+    write_file(build / "CMakeFiles" / "core.dir" / "src" / "core.cpp.gcda", "counts");
+    write_file(build / "CMakeFiles" / "core.dir" / "src" / "core.cpp.gcno", "notes");
+    write_file(build / "top.gcda", "counts");
+
+    remove_files_with_extension(fixture.files, fixture.workspace, build, ".gcda");
+
+    EXPECT_EQ(snapshot_tree(build), (Tree{{"CMakeFiles", "<dir>"},
+                                          {"CMakeFiles/core.dir", "<dir>"},
+                                          {"CMakeFiles/core.dir/src", "<dir>"},
+                                          {"CMakeFiles/core.dir/src/core.cpp.gcno", "notes"}}));
+}
+
+TEST(RemoveFilesWithExtension, DoesNotFollowALinkedFolder) {
+    CleanFixture fixture;
+    const fs::path build = fixture.build() / "coverage";
+    fs::create_directories(build);
+    write_file(fixture.outside / "other.gcda", "not ours");
+    if (!make_junction(build, "linked", utf8_from_path(fixture.outside)) &&
+        !make_directory_symlink(fixture.outside, build / "linked")) {
+        GTEST_SKIP() << "this system does not let the test create links";
+    }
+
+    remove_files_with_extension(fixture.files, fixture.workspace, build, ".gcda");
+
+    EXPECT_EQ(snapshot_tree(fixture.outside),
+              (Tree{{"keep.txt", "precious"}, {"other.gcda", "not ours"}}));
+}
+
+TEST(RemoveFilesWithExtension, AMissingFolderIsNotAnError) {
+    CleanFixture fixture;
+
+    remove_files_with_extension(fixture.files, fixture.workspace, fixture.build() / "coverage",
+                                ".gcda");
+
+    EXPECT_FALSE(fs::exists(fixture.build()));
+}
+
 TEST(RemoveTree, RemovesNestedFilesAndFolders) {
     CleanFixture fixture;
     write_file(fixture.build() / "dev" / "CMakeCache.txt", "cache");

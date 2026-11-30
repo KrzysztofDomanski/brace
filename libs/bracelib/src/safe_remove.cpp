@@ -48,15 +48,6 @@ std::filesystem::path resolved(const Workspace& workspace, const std::filesystem
     return result;
 }
 
-// True when `path` names something below `folder`, not `folder` itself.
-bool is_strictly_inside(const std::filesystem::path& path, const std::filesystem::path& folder) {
-    const std::filesystem::path relative = path.lexically_relative(folder);
-    if (relative.empty() || relative == ".") {
-        return false;
-    }
-    return *relative.begin() != "..";
-}
-
 void refuse_unsafe_build_folder(const Workspace& workspace, const std::filesystem::path& build) {
     const std::filesystem::file_type type = type_without_following(workspace, build);
     if (type == std::filesystem::file_type::not_found ||
@@ -66,6 +57,17 @@ void refuse_unsafe_build_folder(const Workspace& workspace, const std::filesyste
     throw Error(shown_from_root(workspace, build) +
                 " is a link, a junction or a file, not a folder; `brace clean` only deletes a "
                 "real build folder, so remove it yourself if you mean to");
+}
+
+void refuse_linked_build_folder(const Workspace& workspace, const std::filesystem::path& folder) {
+    const std::filesystem::file_type type = type_without_following(workspace, folder);
+    if (type == std::filesystem::file_type::not_found ||
+        type == std::filesystem::file_type::directory) {
+        return;
+    }
+    throw Error(shown_from_root(workspace, folder) +
+                " is a link, a junction or a file, not a folder; brace writes and deletes only "
+                "inside real build folders, so remove it and run the command again");
 }
 
 bool ends_in_dot_or_space(std::string_view name) noexcept {
@@ -148,6 +150,14 @@ std::vector<Removal> removals_below(const Workspace& workspace,
 
 } // namespace
 
+bool is_strictly_inside(const std::filesystem::path& path, const std::filesystem::path& folder) {
+    const std::filesystem::path relative = path.lexically_relative(folder);
+    if (relative.empty() || relative == ".") {
+        return false;
+    }
+    return *relative.begin() != "..";
+}
+
 std::filesystem::path clean_target(const Workspace& workspace,
                                    const std::optional<std::string>& preset) {
     if (preset) {
@@ -167,6 +177,31 @@ std::filesystem::path clean_target(const Workspace& workspace,
                     "yourself");
     }
     return target;
+}
+
+std::filesystem::path real_build_folder(const Workspace& workspace, std::string_view preset,
+                                        const std::filesystem::path& below) {
+    std::filesystem::path folder = build_root(workspace);
+    refuse_linked_build_folder(workspace, folder);
+    folder /= path_from_utf8(preset);
+    refuse_linked_build_folder(workspace, folder);
+    for (const std::filesystem::path& name : below) {
+        folder /= name;
+        refuse_linked_build_folder(workspace, folder);
+    }
+    return folder;
+}
+
+void remove_files_with_extension(FileWriter& files, const Workspace& workspace,
+                                 const std::filesystem::path& folder, std::string_view extension) {
+    if (type_without_following(workspace, folder) != std::filesystem::file_type::directory) {
+        return;
+    }
+    for (const Removal& removal : removals_below(workspace, folder)) {
+        if (!removal.is_folder && utf8_from_path(removal.path.extension()) == extension) {
+            files.remove_file(removal.path);
+        }
+    }
 }
 
 void remove_tree(FileWriter& files, const Workspace& workspace,

@@ -102,9 +102,12 @@ void validate_manifest_name(std::string_view name, std::string_view what,
 }
 
 // Windows drops a trailing dot or space, so `libs/a.` would open `libs/a`. Refusing both also
-// rules out `.` and `..`.
+// rules out `.` and `..`. A leading `-` or `@` is refused because member paths begin the file
+// arguments that brace and CMake pass to tools, which would read `--files=x/a.cpp` as an option
+// and `@x/a.cpp` as a response file.
 bool is_safe_path_segment(std::string_view segment) {
-    return !segment.empty() && segment.back() != '.' && segment.back() != ' ' &&
+    return !segment.empty() && segment.front() != '-' && segment.front() != '@' &&
+           segment.back() != '.' && segment.back() != ' ' &&
            std::ranges::none_of(
                segment, [](char c) { return is_ascii_control(c) || c == '\\' || c == ':'; });
 }
@@ -292,7 +295,8 @@ std::optional<std::string> member_path_problem(const std::filesystem::path& root
     if (!is_safe_member_path(entry)) {
         return "member path " + in_backticks(entry) +
                " must be a relative path such as `libs/core`: folder names joined by single "
-               "`/`, with no `.`, `..`, `\\` or `:`, and no name ending in `.` or a space";
+               "`/`, with no `.`, `..`, `\\` or `:`, no name starting with `-` or `@`, and no "
+               "name ending in `.` or a space";
     }
     if (!resolves_inside(root, root / path_from_utf8(entry))) {
         return "member path " + in_backticks(entry) +

@@ -88,7 +88,7 @@ std::optional<std::string> preset_unavailable_reason(std::string_view preset,
     }
     if (preset == "coverage" && host.os == HostOs::windows) {
         return std::string("the coverage preset needs GCC or Clang on Linux or macOS and is not "
-                           "available on Windows");
+                           "available on Windows; run `brace coverage` on Linux, macOS or WSL");
     }
     return std::nullopt;
 }

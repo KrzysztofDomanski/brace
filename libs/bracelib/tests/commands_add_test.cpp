@@ -361,6 +361,17 @@ TEST(AddCommand, RefusesAPathCMakeCannotTakeUnquoted) {
     (void)expect_refused(fixture, request);
 }
 
+TEST(AddCommand, RefusesAPathWhoseFolderNameAToolWouldReadAsAnOption) {
+    AddFixture fixture;
+    AddRequest request = add_request("core", MemberKind::static_library);
+    request.path = "--files=n";
+
+    const std::string message = expect_refused(fixture, request);
+
+    EXPECT_TRUE(message.starts_with("member path `--files=n` must be a relative path")) << message;
+    EXPECT_FALSE(fs::exists(fixture.root / "--files=n"));
+}
+
 TEST(AddCommand, RefusesAPathThatLeavesTheWorkspaceThroughALink) {
     AddFixture fixture;
     fs::create_directory(fixture.harness.temp.path() / "outside");
