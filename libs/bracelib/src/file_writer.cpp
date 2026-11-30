@@ -17,22 +17,12 @@ std::string shown(const std::filesystem::path& path) {
     return generic_utf8_from_path(path);
 }
 
-// System messages may end in a period or a line break; brace messages go on after them.
-std::string describe(const std::error_code& error) {
-    std::string message = error.message();
-    while (!message.empty() && (message.back() == '.' || message.back() == '\n' ||
-                                message.back() == '\r' || message.back() == ' ')) {
-        message.pop_back();
-    }
-    return message;
-}
-
 // Links are not followed.
 std::filesystem::file_status status_at(const std::filesystem::path& path) {
     std::error_code error;
     const std::filesystem::file_status status = std::filesystem::symlink_status(path, error);
     if (error && status.type() != std::filesystem::file_type::not_found) {
-        throw Error("could not inspect " + shown(path) + ": " + describe(error));
+        throw Error("could not inspect " + shown(path) + ": " + describe_system_error(error));
     }
     return status;
 }
@@ -65,7 +55,7 @@ void DiskFileWriter::create_directory(const std::filesystem::path& path) {
     std::error_code error;
     const bool created = std::filesystem::create_directory(path, error);
     if (error) {
-        throw Error("could not create folder " + shown(path) + ": " + describe(error));
+        throw Error("could not create folder " + shown(path) + ": " + describe_system_error(error));
     }
     if (!created) {
         throw Error("could not create folder " + shown(path) + ": it already exists");
@@ -97,7 +87,7 @@ void DiskFileWriter::replace_file(const std::filesystem::path& path, std::string
     if (!error) {
         return;
     }
-    std::string message = "could not replace " + shown(path) + ": " + describe(error);
+    std::string message = "could not replace " + shown(path) + ": " + describe_system_error(error);
     std::error_code cleanup_error;
     std::filesystem::remove(temporary, cleanup_error);
     if (cleanup_error) {
@@ -117,7 +107,7 @@ void DiskFileWriter::remove_file(const std::filesystem::path& path) {
     std::error_code error;
     std::filesystem::remove(path, error);
     if (error) {
-        throw Error("could not remove " + shown(path) + ": " + describe(error));
+        throw Error("could not remove " + shown(path) + ": " + describe_system_error(error));
     }
 }
 
@@ -134,7 +124,7 @@ void DiskFileWriter::remove_empty_directory(const std::filesystem::path& path) {
     std::error_code error;
     std::filesystem::remove(path, error);
     if (error) {
-        throw Error("could not remove folder " + shown(path) + ": " + describe(error));
+        throw Error("could not remove folder " + shown(path) + ": " + describe_system_error(error));
     }
 }
 

@@ -16,6 +16,15 @@ inline constexpr std::size_t max_name_length = 64;
 // `what` names the value in the message, e.g. "member name". Throws UsageError.
 void validate_name(std::string_view name, std::string_view what);
 
+// True for a name made only of ASCII letters, digits, `_` and `-`: the rule for preset and
+// profile names. A preset name becomes a folder under build/, which `brace clean` deletes, so
+// nothing else is accepted.
+[[nodiscard]] bool is_preset_name(std::string_view name) noexcept;
+
+// True for a name Windows opens as a device in any folder, such as `nul`, `COM1` or `con.txt`:
+// the part before the first dot, without its trailing spaces and in any case, is a device name.
+[[nodiscard]] bool is_windows_device_name(std::string_view name);
+
 // The name as a C++ identifier: hyphens become underscores ("my-app" -> "my_app").
 [[nodiscard]] std::string cpp_identifier(std::string_view name);
 

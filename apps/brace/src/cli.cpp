@@ -196,8 +196,9 @@ void add_profile_flags(CLI::App& command, ProfileFlags& profile) {
     dist->excludes(named);
 }
 
-void add_member_option(CLI::App& command, std::optional<std::string>& member) {
-    command.add_option("-p,--member", member, "Only this member");
+void add_member_option(CLI::App& command, std::optional<std::string>& member,
+                       const std::string& description) {
+    command.add_option("-p,--member", member, description);
 }
 
 CommandEntry register_new(CLI::App& app, OptionValues& values) {
@@ -261,7 +262,7 @@ CommandEntry register_build(CLI::App& app, OptionValues& values) {
                                     "brace build --release -p core");
     BuildRequest& build = values.build;
     add_profile_flags(*command, build.profile);
-    add_member_option(*command, build.member);
+    add_member_option(*command, build.member, "Build only this member's targets");
     command->add_option("-j,--jobs", build.jobs, "Parallel build jobs")
         ->check(CLI::Range(1, std::numeric_limits<int>::max()));
     command->add_option("--target", build.target, "Build only this CMake target");
@@ -274,11 +275,16 @@ CommandEntry register_build(CLI::App& app, OptionValues& values) {
 }
 
 CommandEntry register_run(CLI::App& app, OptionValues& values) {
-    CLI::App* command = add_command(app, "run", "Build, then run an app member",
-                                    "brace run -p server -- --port 8080");
+    CLI::App* command = add_command(
+        app, "run", "Build, then run an app member; arguments after -- go to the program",
+        "brace run -p server -- --port 8080");
     add_profile_flags(*command, values.run.profile);
-    add_member_option(*command, values.run.member);
-    command->add_option("--example", values.run.example, "Run a library member's example");
+    add_member_option(*command, values.run.member,
+                      "The app to run, or the library whose example to run");
+    command
+        ->add_option("--example", values.run.example,
+                     "Run examples/<NAME>.cpp of a library member instead of an app")
+        ->type_name("NAME");
     return {.command = command,
             .takes_passthrough = true,
             .to_request = [&values](std::vector<std::string> args) {
@@ -289,13 +295,15 @@ CommandEntry register_run(CLI::App& app, OptionValues& values) {
 }
 
 CommandEntry register_test(CLI::App& app, OptionValues& values) {
-    CLI::App* command = add_command(app, "test", "Build, then run the tests with ctest",
-                                    "brace test --sanitize address -p core");
+    CLI::App* command = add_command(
+        app, "test", "Build, then run the tests with ctest; arguments after -- go to ctest",
+        "brace test --sanitize address -p core");
     add_profile_flags(*command, values.test.profile);
     command->add_option("--sanitize", values.test_sanitize, "Run under a sanitizer")
         ->check(CLI::IsMember({"address", "undefined", "thread", "memory"}));
-    add_member_option(*command, values.test.member);
-    command->add_option("filter", values.test.filter, "Only tests whose name matches");
+    add_member_option(*command, values.test.member, "Build and run only this member's tests");
+    command->add_option("filter", values.test.filter,
+                        "Only tests whose name matches this regular expression (ctest -R)");
     return {.command = command,
             .takes_passthrough = true,
             .to_request = [&values](std::vector<std::string> args) {
@@ -312,7 +320,8 @@ CommandEntry register_valgrind(CLI::App& app, OptionValues& values) {
     CLI::App* command = add_command(app, "valgrind", "Run the tests or an app under Valgrind",
                                     "brace valgrind --run -p server");
     command->add_flag("--run", values.valgrind.run_app, "Run one app instead of the tests");
-    add_member_option(*command, values.valgrind.member);
+    add_member_option(*command, values.valgrind.member,
+                      "Only this member's tests, or with --run the app to run");
     return {.command = command,
             .takes_passthrough = true,
             .to_request = [&values](std::vector<std::string> args) {
@@ -349,7 +358,7 @@ CommandEntry register_fmt(CLI::App& app, OptionValues& values) {
     CLI::App* command =
         add_command(app, "fmt", "Format the sources with clang-format", "brace fmt --check");
     command->add_flag("--check", values.fmt.check, "List unformatted files and change nothing");
-    add_member_option(*command, values.fmt.member);
+    add_member_option(*command, values.fmt.member, "Format only this member's files");
     return {.command = command,
             .takes_passthrough = false,
             .to_request = [&values](const std::vector<std::string>& /*args*/) {
@@ -361,7 +370,7 @@ CommandEntry register_lint(CLI::App& app, OptionValues& values) {
     CLI::App* command =
         add_command(app, "lint", "Check the sources with clang-tidy", "brace lint -p core");
     command->add_flag("--fix", values.lint.fix, "Apply clang-tidy's fixes");
-    add_member_option(*command, values.lint.member);
+    add_member_option(*command, values.lint.member, "Check only this member's files");
     return {.command = command,
             .takes_passthrough = false,
             .to_request = [&values](const std::vector<std::string>& /*args*/) {
@@ -378,6 +387,34 @@ CommandEntry register_clean(CLI::App& app, OptionValues& values) {
             .to_request = [&values](const std::vector<std::string>& /*args*/) {
                 return Request{values.clean};
             }};
+}
+
+// CLI11 stores an empty value in a std::optional as std::nullopt, so `--profile ""` would read as
+// no --profile at all and `brace clean` would delete every preset. An empty value is usually an
+// unset shell variable, so every option that takes a value refuses it instead.
+// The validators have empty descriptions: a name would add text to every option's help line.
+void reject_empty_values(CLI::App& app) {
+    const auto refuse_empty = [](std::string message) {
+        return CLI::Validator(
+            [message = std::move(message)](const std::string& value) {
+                return value.empty() ? message : std::string();
+            },
+            "");
+    };
+    // A positional such as `name` may be required, so leaving it out is not a way out.
+    const CLI::Validator non_empty_option =
+        refuse_empty("the value is empty; give a value or leave the option out");
+    const CLI::Validator non_empty_positional = refuse_empty("the value is empty; give a value");
+    for (CLI::Option* option : app.get_options()) {
+        if (option->get_expected_max() > 0) {
+            // transform() puts the validator first, so `--vcs ""` gets this message and not the
+            // IsMember or Range message for an empty token. The validator does not change values.
+            option->transform(option->nonpositional() ? non_empty_option : non_empty_positional);
+        }
+    }
+    for (CLI::App* command : app.get_subcommands([](const CLI::App*) { return true; })) {
+        reject_empty_values(*command);
+    }
 }
 
 std::vector<CommandEntry> register_commands(CLI::App& app, OptionValues& values) {
@@ -478,6 +515,7 @@ ParseOutcome parse_command_line(const std::vector<std::string>& args, std::ostre
     app.add_flag("--dry-run", values.globals.dry_run,
                  "Print the commands and files without running or writing anything");
     const std::vector<CommandEntry> commands = register_commands(app, values);
+    reject_empty_values(app);
 
     SplitArguments split = split_passthrough(args);
     // CLI11 takes a vector with the last argument first.

@@ -252,4 +252,49 @@ TEST(ValidateName, RejectsASingleSeparatorAfterALetter) {
     EXPECT_THROW(brace::validate_name("a_", "member name"), brace::UsageError);
 }
 
+TEST(IsPresetName, AcceptsAsciiLettersDigitsUnderscoresAndHyphens) {
+    for (const char* name : {"dev", "asan", "my-preset_2", "0", "_", "-", "Release"}) {
+        EXPECT_TRUE(brace::is_preset_name(name)) << name;
+    }
+}
+
+TEST(IsPresetName, RejectsAnythingThatCouldLeaveTheBuildFolder) {
+    for (const char* name : {"", ".", "..", "a/b", "a\\b", "../x", "a.b", "a b", "C:", "dev\n",
+                             "\xC3\xA9", "nul.txt"}) {
+        EXPECT_FALSE(brace::is_preset_name(name)) << name;
+    }
+}
+
+TEST(IsPresetName, RejectsANameWithANulByte) {
+    EXPECT_FALSE(brace::is_preset_name(std::string_view("dev\0x", 5)));
+}
+
+TEST(IsWindowsDeviceName, MatchesEveryFormWindowsOpensAsADevice) {
+    for (const char* name : {"nul", "NUL", "Nul", "nul.txt", "NUL .txt", "nul  ", "con.tar.gz",
+                             "prn", "aux", "CONIN$", "conout$.log", "com0", "COM9", "lpt1",
+                             "LPT9.x", "COM\xC2\xB9", "lpt\xC2\xB2", "LPT\xC2\xB3.log"}) {
+        EXPECT_TRUE(brace::is_windows_device_name(name)) << name;
+    }
+}
+
+TEST(IsWindowsDeviceName, IgnoresNamesThatOnlyStartOrEndLikeADevice) {
+    for (const char* name : {"", "nully", "console", "com", "lpt", "com10", "comx", "conin",
+                             "conout", "xnul", ".nul", "auxiliary", "COM\xE2\x81\xB4", "nul-x"}) {
+        EXPECT_FALSE(brace::is_windows_device_name(name)) << name;
+    }
+}
+
+// The device rule now lives beside validate_name, so a member name it accepts or refuses must
+// not depend on which module asks.
+TEST(ValidateName, RefusesExactlyTheMemberNamesTheDeviceRuleMatches) {
+    for (const char* name : {"nul", "COM1", "lpt0", "aux"}) {
+        EXPECT_TRUE(brace::is_windows_device_name(name)) << name;
+        EXPECT_NE(validation_message(name), "accepted") << name;
+    }
+    for (const char* name : {"nully", "com10", "console", "conin"}) {
+        EXPECT_FALSE(brace::is_windows_device_name(name)) << name;
+        EXPECT_EQ(validation_message(name), "accepted") << name;
+    }
+}
+
 } // namespace

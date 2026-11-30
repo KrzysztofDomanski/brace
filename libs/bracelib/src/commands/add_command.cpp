@@ -4,6 +4,7 @@
 #include "bracelib/file_transaction.hpp"
 #include "bracelib/generator.hpp"
 #include "bracelib/names.hpp"
+#include "bracelib/presets.hpp"
 #include "bracelib/toml_edit.hpp"
 #include "bracelib/utf8.hpp"
 #include "bracelib/workspace.hpp"
@@ -23,8 +24,6 @@ namespace brace {
 namespace {
 
 constexpr std::size_t max_quoted_length = 64;
-// `brace clean` deletes this folder, so no member may live in it.
-constexpr std::string_view build_folder = "build";
 // The workspace's CMake helpers; `brace init` refuses a folder whose copy differs.
 constexpr std::string_view cmake_helpers_folder = "cmake";
 constexpr std::string_view root_cmake_lists = "CMakeLists.txt";
@@ -127,7 +126,7 @@ std::filesystem::path checked_member_path(const Workspace& workspace,
     }
     const std::string path = cmake_member_path(relative);
     const std::string top = lower_ascii(generic_utf8_from_path(*relative.begin()));
-    if (top == build_folder) {
+    if (top == build_folder_name) {
         throw Error("member path " + in_backticks(path) +
                     " is inside build/, which `brace clean` deletes; choose another folder");
     }

@@ -1002,4 +1002,139 @@ TEST(ReadRootFile, RefusesALinkWithoutReadingItsTarget) {
     }
 }
 
+brace::Workspace run_workspace(std::vector<brace::Member> members) {
+    brace::Workspace workspace;
+    workspace.members = std::move(members);
+    return workspace;
+}
+
+std::string usage_message(const brace::Workspace& workspace,
+                          const std::optional<std::string>& chosen,
+                          const std::optional<std::string>& example) {
+    try {
+        (void)brace::select_run_target(workspace, chosen, example);
+    } catch (const brace::UsageError& error) {
+        return error.what();
+    }
+    return "accepted";
+}
+
+// The message of an Error that is not a UsageError, so the CLI exits 1, not 2.
+std::string failure_message(const brace::Workspace& workspace,
+                            const std::optional<std::string>& chosen,
+                            const std::optional<std::string>& example) {
+    try {
+        (void)brace::select_run_target(workspace, chosen, example);
+    } catch (const brace::UsageError& error) {
+        return std::string("usage error: ") + error.what();
+    } catch (const brace::Error& error) {
+        return error.what();
+    }
+    return "accepted";
+}
+
+TEST(SelectRunTarget, RunsTheOnlyAppWithoutMember) {
+    const brace::Workspace workspace =
+        run_workspace({make_member("core", brace::MemberKind::static_library, "libs/core"),
+                       make_member("server", brace::MemberKind::app, "apps/server")});
+
+    const brace::RunTarget target = brace::select_run_target(workspace, std::nullopt, std::nullopt);
+
+    EXPECT_EQ(target.target, "server");
+    ASSERT_NE(target.member, nullptr);
+    EXPECT_EQ(target.member->name, "server");
+}
+
+TEST(SelectRunTarget, SeveralAppsWithoutMemberIsAUsageErrorListingThem) {
+    const brace::Workspace workspace =
+        run_workspace({make_member("server", brace::MemberKind::app, "apps/server"),
+                       make_member("tool", brace::MemberKind::app, "apps/tool")});
+
+    EXPECT_EQ(usage_message(workspace, std::nullopt, std::nullopt),
+              "the workspace has several apps; choose one with -p: server, tool");
+}
+
+TEST(SelectRunTarget, RunsTheChosenApp) {
+    const brace::Workspace workspace =
+        run_workspace({make_member("server", brace::MemberKind::app, "apps/server"),
+                       make_member("tool", brace::MemberKind::app, "apps/tool")});
+
+    EXPECT_EQ(brace::select_run_target(workspace, "tool", std::nullopt).target, "tool");
+}
+
+TEST(SelectRunTarget, NoAppIsAnErrorThatPointsAtExamples) {
+    const brace::Workspace workspace =
+        run_workspace({make_member("core", brace::MemberKind::static_library, "libs/core")});
+
+    EXPECT_EQ(failure_message(workspace, std::nullopt, std::nullopt),
+              "the workspace has no app members; add one with `brace add <name> --app`, or run "
+              "a library's example with --example");
+}
+
+TEST(SelectRunTarget, ChoosingALibraryWithoutExampleIsAUsageError) {
+    const brace::Workspace workspace =
+        run_workspace({make_member("core", brace::MemberKind::static_library, "libs/core")});
+
+    EXPECT_EQ(usage_message(workspace, "core", std::nullopt),
+              "`core` is a static library and has nothing to run; run its example with `brace "
+              "run -p core --example basic`");
+}
+
+TEST(SelectRunTarget, UnknownMemberIsAUsageError) {
+    const brace::Workspace workspace =
+        run_workspace({make_member("server", brace::MemberKind::app, "apps/server")});
+
+    EXPECT_EQ(usage_message(workspace, "nope", std::nullopt),
+              "no member named `nope`. Members: server");
+}
+
+TEST(SelectRunTarget, ExampleOfTheOnlyLibrary) {
+    const brace::Workspace workspace =
+        run_workspace({make_member("core", brace::MemberKind::static_library, "libs/core"),
+                       make_member("server", brace::MemberKind::app, "apps/server")});
+
+    const brace::RunTarget target = brace::select_run_target(workspace, std::nullopt, "basic");
+
+    EXPECT_EQ(target.target, "core_example_basic");
+    ASSERT_NE(target.member, nullptr);
+    EXPECT_EQ(target.member->name, "core");
+}
+
+TEST(SelectRunTarget, ExampleWithSeveralLibrariesNeedsMember) {
+    const brace::Workspace workspace =
+        run_workspace({make_member("core", brace::MemberKind::static_library, "libs/core"),
+                       make_member("plug", brace::MemberKind::shared_library, "libs/plug")});
+
+    EXPECT_EQ(usage_message(workspace, std::nullopt, "basic"),
+              "the workspace has several libraries; choose one with -p: core, plug");
+    EXPECT_EQ(brace::select_run_target(workspace, "plug", "basic").target, "plug_example_basic");
+}
+
+TEST(SelectRunTarget, ExampleOfAnAppIsAUsageError) {
+    const brace::Workspace workspace =
+        run_workspace({make_member("server", brace::MemberKind::app, "apps/server")});
+
+    EXPECT_EQ(usage_message(workspace, "server", "basic"),
+              "`server` is an app and has no examples; run it with `brace run -p server`, or pass "
+              "a library to -p");
+}
+
+TEST(SelectRunTarget, ExampleWithoutLibrariesIsAnError) {
+    const brace::Workspace workspace =
+        run_workspace({make_member("server", brace::MemberKind::app, "apps/server")});
+
+    EXPECT_EQ(failure_message(workspace, std::nullopt, "basic"),
+              "the workspace has no library members, so there is no example to run; add one with "
+              "`brace add <name> --static`");
+}
+
+TEST(SelectRunTarget, ExampleNameMustBeAValidName) {
+    const brace::Workspace workspace =
+        run_workspace({make_member("core", brace::MemberKind::static_library, "libs/core")});
+
+    for (const char* bad : {"../x", "a b", "", "x/y"}) {
+        EXPECT_NE(usage_message(workspace, std::nullopt, bad), "accepted") << bad;
+    }
+}
+
 } // namespace

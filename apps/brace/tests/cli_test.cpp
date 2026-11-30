@@ -315,6 +315,139 @@ TEST(CliParse, BuildReadsProfileMemberJobsTargetAndVerbose) {
     EXPECT_TRUE(request.verbose);
 }
 
+TEST(CliParse, BuildReadsReleaseAndDist) {
+    const auto release = parsed_request<brace::BuildRequest>({"build", "--release"});
+    const auto dist = parsed_request<brace::BuildRequest>({"build", "--dist"});
+
+    EXPECT_TRUE(release.profile.release);
+    EXPECT_FALSE(release.profile.dist);
+    EXPECT_TRUE(dist.profile.dist);
+    EXPECT_FALSE(dist.profile.release);
+}
+
+TEST(CliParse, RunReadsProfileMemberAndExample) {
+    const auto request = parsed_request<brace::RunRequest>(
+        {"run", "--profile", "asan", "-p", "core", "--example", "basic"});
+
+    EXPECT_EQ(request.profile.profile, std::optional<std::string>("asan"));
+    EXPECT_EQ(request.member, std::optional<std::string>("core"));
+    EXPECT_EQ(request.example, std::optional<std::string>("basic"));
+    EXPECT_TRUE(request.args.empty());
+}
+
+TEST(CliParse, RunKeepsAnEmptyArgumentAfterTheSeparator) {
+    const auto request = parsed_request<brace::RunRequest>({"run", "--", "", "b c"});
+
+    EXPECT_EQ(request.args, (std::vector<std::string>{"", "b c"}));
+}
+
+TEST(CliParse, TestWithoutOptionsUsesTheDefaults) {
+    const auto request = parsed_request<brace::TestRequest>({"test"});
+
+    EXPECT_FALSE(request.sanitize.has_value());
+    EXPECT_FALSE(request.member.has_value());
+    EXPECT_FALSE(request.filter.has_value());
+    EXPECT_FALSE(request.profile.release || request.profile.dist ||
+                 request.profile.profile.has_value());
+    EXPECT_TRUE(request.ctest_args.empty());
+}
+
+TEST(CliParse, ProfileFlagsExcludeEachOtherOnEveryCommandThatTakesThem) {
+    const std::vector<std::vector<std::string>> bad_lines{
+        {"run", "--release", "--profile", "asan"},
+        {"test", "--dist", "--profile", "asan"},
+        {"test", "--release", "--dist"},
+    };
+    for (const std::vector<std::string>& line : bad_lines) {
+        const Parsed parsed = parse(line);
+
+        EXPECT_EQ(parsed.outcome.exit_code, 2) << line.at(0);
+        EXPECT_TRUE(is_single_error_line(parsed.err)) << parsed.err;
+    }
+}
+
+TEST(CliParse, CleanReadsTheProfile) {
+    const auto whole = parsed_request<brace::CleanRequest>({"clean"});
+    const auto one = parsed_request<brace::CleanRequest>({"clean", "--profile", "asan"});
+
+    EXPECT_FALSE(whole.profile.has_value());
+    EXPECT_EQ(one.profile, std::optional<std::string>("asan"));
+}
+
+TEST(CliParse, AnEmptyValueIsAUsageErrorNamingTheOption) {
+    const std::vector<std::pair<std::vector<std::string>, std::string>> lines{
+        {{"clean", "--profile", ""}, "--profile"},
+        {{"build", "--profile", ""}, "--profile"},
+        {{"build", "-p", ""}, "--member"},
+        {{"build", "--target", ""}, "--target"},
+        {{"build", "-j", ""}, "--jobs"},
+        {{"run", "--example", ""}, "--example"},
+        {{"test", "--sanitize", ""}, "--sanitize"},
+        {{"test", ""}, "filter"},
+        {{"fmt", "--member", ""}, "--member"},
+        {{"new", "demo", "--path", ""}, "--path"},
+        {{"new", "demo", "--std", ""}, "--std"},
+        {{"new", "demo", "--test-framework", ""}, "--test-framework"},
+        {{"init", "--name", ""}, "--name"},
+        {{"add", "core", "--dep", ""}, "--dep"},
+        {{"check", "--only", ""}, "--only"},
+        {{"run", "-p", ""}, "--member"},
+        {{"test", "-p", ""}, "--member"},
+        {{"new", ""}, "name"},
+        {{"add", "", "--app"}, "name"},
+    };
+    for (const auto& [line, option] : lines) {
+        const Parsed parsed = parse(line);
+
+        EXPECT_FALSE(parsed.outcome.invocation.has_value()) << option;
+        EXPECT_EQ(parsed.outcome.exit_code, 2) << option;
+        EXPECT_TRUE(is_single_error_line(parsed.err)) << parsed.err;
+        EXPECT_NE(parsed.err.find(option), std::string::npos) << parsed.err;
+    }
+}
+
+TEST(CliParse, AnEmptyValueSaysWhatToDo) {
+    const Parsed parsed = parse({"clean", "--profile", ""});
+
+    EXPECT_EQ(parsed.err,
+              "error: --profile: the value is empty; give a value or leave the option out; "
+              "run `brace clean --help` to see the options\n");
+}
+
+TEST(CliParse, AnEmptyValueForACheckedOptionSaysTheValueIsEmpty) {
+    const std::vector<std::vector<std::string>> lines = {
+        {"test", "--sanitize", ""},
+        {"new", "demo", "--vcs", ""},
+        {"new", "demo", "--std", ""},
+        {"build", "-j", ""},
+    };
+    for (const auto& line : lines) {
+        const Parsed parsed = parse(line);
+
+        EXPECT_EQ(parsed.outcome.exit_code, 2) << parsed.err;
+        EXPECT_NE(parsed.err.find(": the value is empty; give a value or leave the option out;"),
+                  std::string::npos)
+            << parsed.err;
+    }
+}
+
+TEST(CliParse, AnEmptyPositionalAsksForAValueOnly) {
+    const Parsed parsed = parse({"new", ""});
+
+    EXPECT_EQ(parsed.outcome.exit_code, 2);
+    EXPECT_EQ(parsed.err, "error: name: the value is empty; give a value; "
+                          "run `brace new --help` to see the options\n");
+    EXPECT_EQ(parsed.err.find("leave the option out"), std::string::npos) << parsed.err;
+}
+
+TEST(CliParse, AnEmptyValueInEqualsFormIsAUsageError) {
+    const Parsed parsed = parse({"clean", "--profile="});
+
+    EXPECT_EQ(parsed.outcome.exit_code, 2);
+    EXPECT_TRUE(is_single_error_line(parsed.err)) << parsed.err;
+    EXPECT_NE(parsed.err.find("--profile"), std::string::npos) << parsed.err;
+}
+
 TEST(CliParse, CheckSplitsTheOnlyList) {
     const auto request = parsed_request<brace::CheckRequest>({"check", "--only", "asan,valgrind"});
 
@@ -361,6 +494,56 @@ public:
 private:
     std::filesystem::path path_;
 };
+
+// Runs brace from inside a folder and goes back to the previous folder at the end.
+class CurrentFolder final {
+public:
+    explicit CurrentFolder(const std::filesystem::path& folder)
+        : previous_(std::filesystem::current_path()) {
+        std::filesystem::current_path(folder);
+    }
+    CurrentFolder(const CurrentFolder&) = delete;
+    CurrentFolder(CurrentFolder&&) = delete;
+    CurrentFolder& operator=(const CurrentFolder&) = delete;
+    CurrentFolder& operator=(CurrentFolder&&) = delete;
+    ~CurrentFolder() {
+        std::error_code ignored;
+        std::filesystem::current_path(previous_, ignored);
+    }
+
+private:
+    std::filesystem::path previous_;
+};
+
+TEST(Cli, CleanWithAnEmptyProfileDeletesNothing) {
+    ScratchFolder scratch;
+    const std::filesystem::path workspace = scratch.path() / "demo";
+    ASSERT_EQ(run_cli({"new", "demo", "--vcs", "none", "--path", brace::utf8_from_path(workspace)})
+                  .exit_code,
+              0);
+    const std::filesystem::path dev_cache = workspace / "build" / "dev" / "CMakeCache.txt";
+    const std::filesystem::path asan_cache = workspace / "build" / "asan" / "CMakeCache.txt";
+    std::filesystem::create_directories(dev_cache.parent_path());
+    std::filesystem::create_directories(asan_cache.parent_path());
+    std::ofstream(dev_cache) << "dev cache";
+    std::ofstream(asan_cache) << "asan cache";
+
+    CliResult dry_run;
+    CliResult result;
+    {
+        const CurrentFolder inside(workspace);
+        dry_run = run_cli({"--dry-run", "clean", "--profile", ""});
+        result = run_cli({"clean", "--profile", ""});
+    }
+
+    EXPECT_EQ(dry_run.exit_code, 2);
+    EXPECT_TRUE(dry_run.out.empty()) << dry_run.out;
+    EXPECT_EQ(result.exit_code, 2);
+    EXPECT_TRUE(is_single_error_line(result.err)) << result.err;
+    EXPECT_NE(result.err.find("--profile"), std::string::npos) << result.err;
+    EXPECT_TRUE(std::filesystem::is_regular_file(dev_cache));
+    EXPECT_TRUE(std::filesystem::is_regular_file(asan_cache));
+}
 
 TEST(Cli, EveryInvalidNameOfTheSpecExitsTwoAndWritesNothing) {
     ScratchFolder scratch;

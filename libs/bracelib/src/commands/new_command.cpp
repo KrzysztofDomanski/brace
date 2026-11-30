@@ -4,6 +4,7 @@
 #include "bracelib/generator.hpp"
 #include "bracelib/git.hpp"
 #include "bracelib/names.hpp"
+#include "bracelib/presets.hpp"
 #include "bracelib/utf8.hpp"
 #include "command_steps.hpp"
 
@@ -22,7 +23,8 @@ namespace {
 
 // Folders of a workspace that hold its members or its build output. A new workspace in one of
 // them would be taken for a member, or deleted by `brace clean`.
-constexpr std::array member_and_build_folders{"apps", "libs", "build"};
+constexpr std::array<std::string_view, 3> member_and_build_folders{"apps", "libs",
+                                                                   build_folder_name};
 
 std::filesystem::path target_folder(const Context& ctx, const NewRequest& request) {
     return absolute_from_cwd(ctx, request.path ? *request.path : path_from_utf8(request.name));

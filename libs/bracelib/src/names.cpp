@@ -69,12 +69,13 @@ constexpr auto reserved_targets = std::to_array<std::string_view>({
     "zero_check",
 });
 
-// Windows maps these names to devices in every folder and with any case, so a member folder or
-// file with one of them cannot be created there, nor checked out from another platform.
-constexpr auto windows_device_names = std::to_array<std::string_view>({
-    "aux",  "con",  "nul",  "prn",  "com0", "com1", "com2", "com3", "com4", "com5", "com6", "com7",
-    "com8", "com9", "lpt0", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
-});
+// Windows maps these names to devices in every folder and with any case, in lower case here.
+// `COM` and `LPT` also take a digit or a superscript 1, 2 or 3.
+constexpr auto windows_device_names =
+    std::to_array<std::string_view>({"aux", "con", "nul", "prn", "conin$", "conout$"});
+constexpr auto numbered_device_prefixes = std::to_array<std::string_view>({"com", "lpt"});
+constexpr auto superscript_digits =
+    std::to_array<std::string_view>({"\xC2\xB9", "\xC2\xB2", "\xC2\xB3"});
 
 // include(CTest) adds dashboard targets such as `Nightly` and `ExperimentalBuild`.
 constexpr auto dashboard_modes =
@@ -127,8 +128,13 @@ bool is_reserved_target(std::string_view name) {
     return contains(reserved_targets, lowered) || is_dashboard_target(lowered);
 }
 
-bool is_windows_device_name(std::string_view name) {
-    return contains(windows_device_names, lower_ascii(name));
+bool is_numbered_device(std::string_view base, std::string_view prefix) noexcept {
+    if (!base.starts_with(prefix)) {
+        return false;
+    }
+    const std::string_view number = base.substr(prefix.size());
+    const bool is_digit = number.size() == 1 && number.front() >= '0' && number.front() <= '9';
+    return is_digit || contains(superscript_digits, number);
 }
 
 // Echoes at most max_name_length bytes of a rejected name, so a huge argument or manifest value
@@ -138,6 +144,21 @@ std::string in_backticks(std::string_view text) {
 }
 
 } // namespace
+
+bool is_preset_name(std::string_view name) noexcept {
+    return !name.empty() && std::ranges::all_of(name, is_name_character);
+}
+
+bool is_windows_device_name(std::string_view name) {
+    std::string base = lower_ascii(name.substr(0, name.find('.')));
+    while (base.ends_with(' ')) {
+        base.pop_back();
+    }
+    return contains(windows_device_names, base) ||
+           std::ranges::any_of(numbered_device_prefixes, [&](std::string_view prefix) {
+               return is_numbered_device(base, prefix);
+           });
+}
 
 void validate_name(std::string_view name, std::string_view what) {
     const std::string subject = std::string(what) + " " + in_backticks(name);

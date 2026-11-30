@@ -9,6 +9,7 @@
 #include "bracelib/utf8.hpp"
 #include "support/command_harness.hpp"
 #include "support/failing_file_writer.hpp"
+#include "support/links.hpp"
 #include "support/tree_snapshot.hpp"
 
 #include <gtest/gtest.h>
@@ -675,29 +676,6 @@ TEST(AddCommand, RefusesARootCMakeListsLargerThanOneMebibyte) {
 
     EXPECT_EQ(message, "CMakeLists.txt in the workspace root is larger than 1 MiB; check that it "
                        "is the right file");
-}
-
-// Windows junctions need no special rights, unlike symbolic links, so the junction tests run on
-// every Windows machine. Makes `link` (relative to `folder`) point at `target` with
-// `mklink /J`; false where that is not possible.
-bool make_junction(const fs::path& folder, const std::string& link, const std::string& target) {
-    if (detect_host().os != HostOs::windows) {
-        return false;
-    }
-    const SystemEnvironment env;
-    const PathToolFinder tools(env, HostOs::windows);
-    SystemProcessRunner runner(tools);
-    const Command command{.program = "cmd",
-                          .args = {"/d", "/c", "mklink", "/J", link, target},
-                          .working_dir = folder,
-                          .env = {}};
-    try {
-        return runner.capture(command).exit_code == 0 &&
-               fs::symlink_status(folder / link).type() != fs::file_type::directory &&
-               fs::exists(folder / link);
-    } catch (const Error&) {
-        return false;
-    }
 }
 
 TEST(AddCommand, RefusesAPathThroughAJunctionIntoBuild) {

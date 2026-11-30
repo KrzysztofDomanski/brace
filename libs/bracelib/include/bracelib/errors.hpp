@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 namespace brace {
 
@@ -28,6 +29,10 @@ struct SourceLocation {
 
 // "<file>:<line>", or "<file>" when the line is unknown. Forward slashes on every platform.
 [[nodiscard]] std::string format_location(const SourceLocation& location);
+
+// The system's message for `error` without the trailing period or line break some systems add,
+// so a brace message can go on after it: "could not remove x: access is denied".
+[[nodiscard]] std::string describe_system_error(const std::error_code& error);
 
 // A problem in a brace.toml, reported as "<file>:<line>: <message>".
 class ManifestError final : public Error {

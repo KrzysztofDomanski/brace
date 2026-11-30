@@ -1,5 +1,6 @@
 #include "bracelib/workspace.hpp"
 
+#include "bracelib/capped_read.hpp"
 #include "bracelib/errors.hpp"
 #include "bracelib/names.hpp"
 #include "bracelib/toml.hpp"
@@ -8,7 +9,6 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
-#include <fstream>
 #include <optional>
 #include <set>
 #include <string>
@@ -27,39 +27,11 @@ constexpr std::size_t max_quoted_path_length = 64;
 // A brace.toml is a few hundred bytes. The cap stops a hostile checkout from making brace read a
 // file of any size into memory.
 constexpr std::size_t max_manifest_bytes = std::size_t{1024} * 1024;
-constexpr std::size_t manifest_chunk_bytes = std::size_t{16} * 1024;
-
-[[noreturn]] void throw_unreadable(const std::filesystem::path& file) {
-    throw Error("could not read " + generic_utf8_from_path(file) +
-                "; check that it exists and is readable");
-}
-
-// The whole file, or nothing when it is larger than max_manifest_bytes. Reading in chunks stops
-// at the cap even when the reported size is wrong or the file grows.
-std::optional<std::string> read_capped(const std::filesystem::path& file) {
-    std::ifstream stream(file, std::ios::binary);
-    if (!stream) {
-        throw_unreadable(file);
-    }
-    std::string text;
-    std::array<char, manifest_chunk_bytes> chunk{};
-    while (stream) {
-        stream.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
-        text.append(chunk.data(), static_cast<std::size_t>(stream.gcount()));
-        if (text.size() > max_manifest_bytes) {
-            return std::nullopt;
-        }
-    }
-    if (stream.bad()) {
-        throw_unreadable(file);
-    }
-    return text;
-}
 
 // `file` is where the manifest is on disk; `shown_as` is how error messages name it.
 std::string read_manifest_text(const std::filesystem::path& file,
                                const std::filesystem::path& shown_as) {
-    std::optional<std::string> text = read_capped(file);
+    std::optional<std::string> text = read_capped(file, max_manifest_bytes);
     if (!text) {
         throw ManifestError({.file = shown_as},
                             "the file is larger than 1 MiB, far more than a brace.toml "
@@ -127,13 +99,6 @@ void validate_manifest_name(std::string_view name, std::string_view what,
     if (!problem.empty()) {
         throw ManifestError(location, problem);
     }
-}
-
-bool is_profile_name(std::string_view profile) {
-    return !profile.empty() && std::ranges::all_of(profile, [](char c) {
-        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-               c == '_' || c == '-';
-    });
 }
 
 // Windows drops a trailing dot or space, so `libs/a.` would open `libs/a`. Refusing both also
@@ -237,7 +202,7 @@ std::string read_default_profile(const TomlDocument& document) {
     if (!profile) {
         return std::string(default_profile);
     }
-    if (!is_profile_name(*profile)) {
+    if (!is_preset_name(*profile)) {
         throw ManifestError(location_of(document, "profile", "default"),
                             "`default` in [profile] must be a preset name made of letters, "
                             "digits, `_` and `-`, such as \"dev\"");
@@ -249,15 +214,75 @@ bool has_workspace_table(const std::filesystem::path& manifest) {
     return read_manifest(manifest, manifest).has_table("workspace");
 }
 
-std::string member_names(const Workspace& workspace) {
+// "a, b, c"
+std::string joined_names(const std::vector<const Member*>& members) {
     std::string names;
-    for (const Member& member : workspace.members) {
+    for (const Member* member : members) {
         if (!names.empty()) {
             names += ", ";
         }
-        names += member.name;
+        names += member->name;
     }
     return names;
+}
+
+std::string member_names(const Workspace& workspace) {
+    std::vector<const Member*> members;
+    members.reserve(workspace.members.size());
+    for (const Member& member : workspace.members) {
+        members.push_back(&member);
+    }
+    return joined_names(members);
+}
+
+// The library whose example runs: the `-p` member, or the only library in the workspace.
+const Member& example_owner(const Workspace& workspace, const std::optional<std::string>& member) {
+    if (member) {
+        const Member& chosen = find_member(workspace, *member);
+        if (!is_library(chosen.kind)) {
+            throw UsageError("`" + chosen.name + "` is an app and has no examples; run it with " +
+                             "`brace run -p " + chosen.name + "`, or pass a library to -p");
+        }
+        return chosen;
+    }
+    std::vector<const Member*> libraries;
+    for (const Member& candidate : workspace.members) {
+        if (is_library(candidate.kind)) {
+            libraries.push_back(&candidate);
+        }
+    }
+    if (libraries.empty()) {
+        throw Error("the workspace has no library members, so there is no example to run; add one "
+                    "with `brace add <name> --static`");
+    }
+    if (libraries.size() > 1) {
+        throw UsageError("the workspace has several libraries; choose one with -p: " +
+                         joined_names(libraries));
+    }
+    return *libraries.front();
+}
+
+RunTarget app_to_run(const Workspace& workspace, const std::optional<std::string>& member) {
+    if (member) {
+        const Member& chosen = find_member(workspace, *member);
+        if (is_library(chosen.kind)) {
+            throw UsageError("`" + chosen.name + "` is a " +
+                             std::string(kind_display_name(chosen.kind)) +
+                             " and has nothing to run; run its example with `brace run -p " +
+                             chosen.name + " --example basic`");
+        }
+        return {.member = &chosen, .target = chosen.name};
+    }
+    const std::vector<const Member*> apps = app_members(workspace);
+    if (apps.empty()) {
+        throw Error("the workspace has no app members; add one with `brace add <name> --app`, "
+                    "or run a library's example with --example");
+    }
+    if (apps.size() > 1) {
+        throw UsageError("the workspace has several apps; choose one with -p: " +
+                         joined_names(apps));
+    }
+    return {.member = apps.front(), .target = apps.front()->name};
 }
 
 } // namespace
@@ -290,7 +315,7 @@ std::string read_root_file(const std::filesystem::path& root, std::string_view n
                     " in the workspace root is missing or not a regular file; restore it from "
                     "version control");
     }
-    std::optional<std::string> text = read_capped(file);
+    std::optional<std::string> text = read_capped(file, max_manifest_bytes);
     if (!text) {
         throw Error(std::string(name) +
                     " in the workspace root is larger than 1 MiB; check that it is the right file");
@@ -362,6 +387,16 @@ std::vector<const Member*> app_members(const Workspace& workspace) {
         }
     }
     return apps;
+}
+
+RunTarget select_run_target(const Workspace& workspace, const std::optional<std::string>& member,
+                            const std::optional<std::string>& example) {
+    if (!example) {
+        return app_to_run(workspace, member);
+    }
+    validate_name(*example, "example name");
+    const Member& owner = example_owner(workspace, member);
+    return {.member = &owner, .target = owner.name + "_example_" + *example};
 }
 
 } // namespace brace

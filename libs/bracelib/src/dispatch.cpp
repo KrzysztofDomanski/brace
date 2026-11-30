@@ -23,15 +23,15 @@ struct CommandRunner {
     int operator()(const NewRequest& request) const { return run_new(*ctx, request); }
     int operator()(const InitRequest& request) const { return run_init(*ctx, request); }
     int operator()(const AddRequest& request) const { return run_add(*ctx, request); }
-    int operator()(const BuildRequest& /*request*/) const { refuse_unavailable("build"); }
-    int operator()(const RunRequest& /*request*/) const { refuse_unavailable("run"); }
-    int operator()(const TestRequest& /*request*/) const { refuse_unavailable("test"); }
+    int operator()(const BuildRequest& request) const { return run_build(*ctx, request); }
+    int operator()(const RunRequest& request) const { return run_run(*ctx, request); }
+    int operator()(const TestRequest& request) const { return run_test(*ctx, request); }
     int operator()(const ValgrindRequest& /*request*/) const { refuse_unavailable("valgrind"); }
     int operator()(const CheckRequest& /*request*/) const { refuse_unavailable("check"); }
     int operator()(const FmtRequest& /*request*/) const { refuse_unavailable("fmt"); }
     int operator()(const LintRequest& /*request*/) const { refuse_unavailable("lint"); }
     int operator()(const CoverageRequest& /*request*/) const { refuse_unavailable("coverage"); }
-    int operator()(const CleanRequest& /*request*/) const { refuse_unavailable("clean"); }
+    int operator()(const CleanRequest& request) const { return run_clean(*ctx, request); }
 };
 
 } // namespace

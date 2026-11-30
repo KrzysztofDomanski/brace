@@ -58,4 +58,18 @@ find_workspace_root(const std::filesystem::path& start);
 
 [[nodiscard]] std::vector<const Member*> app_members(const Workspace& workspace);
 
+// What `brace run` starts: the member and the CMake target of its executable.
+struct RunTarget {
+    const Member* member = nullptr;
+    std::string target;
+};
+
+// The app to run: the `-p` member, or the only app when there is one. With `example`, the
+// example <member>_example_<example> of the `-p` library, or of the only library. Throws
+// UsageError when the choice is ambiguous or names the wrong kind of member (listing the
+// candidates), and Error when the workspace has no member of the kind needed.
+[[nodiscard]] RunTarget select_run_target(const Workspace& workspace,
+                                          const std::optional<std::string>& member,
+                                          const std::optional<std::string>& example);
+
 } // namespace brace
