@@ -1,0 +1,60 @@
+#include "bracelib/member.hpp"
+
+#include <array>
+
+namespace brace {
+
+namespace {
+
+constexpr std::array all_kinds{MemberKind::app, MemberKind::static_library,
+                               MemberKind::shared_library};
+
+} // namespace
+
+std::string_view kind_manifest_name(MemberKind kind) noexcept {
+    switch (kind) {
+    case MemberKind::app:
+        return "app";
+    case MemberKind::static_library:
+        return "static";
+    case MemberKind::shared_library:
+        return "shared";
+    }
+    // Reached only by casting an invalid value to MemberKind; GCC warns without a return here.
+    return "app";
+}
+
+std::string_view kind_display_name(MemberKind kind) noexcept {
+    switch (kind) {
+    case MemberKind::app:
+        return "app";
+    case MemberKind::static_library:
+        return "static library";
+    case MemberKind::shared_library:
+        return "shared library";
+    }
+    return "app";
+}
+
+MemberKind parse_kind(std::string_view manifest_value, const SourceLocation& location) {
+    for (const MemberKind kind : all_kinds) {
+        if (kind_manifest_name(kind) == manifest_value) {
+            return kind;
+        }
+    }
+    throw ManifestError(location, "unknown kind `" + std::string(manifest_value) +
+                                      R"(`; use "app", "static" or "shared")");
+}
+
+bool is_library(MemberKind kind) noexcept {
+    return kind != MemberKind::app;
+}
+
+std::vector<std::string> member_targets(const Member& member) {
+    if (is_library(member.kind)) {
+        return {member.name, member.name + "_tests", member.name + "_example_basic"};
+    }
+    return {member.name, member.name + "_core", member.name + "_tests"};
+}
+
+} // namespace brace
