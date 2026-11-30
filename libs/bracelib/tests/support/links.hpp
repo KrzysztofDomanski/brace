@@ -24,10 +24,7 @@ inline bool make_junction(const std::filesystem::path& folder, const std::string
     const SystemEnvironment env;
     const PathToolFinder tools(env, HostOs::windows);
     SystemProcessRunner runner(tools);
-    const Command command{.program = "cmd",
-                          .args = {"/d", "/c", "mklink", "/J", link, target},
-                          .working_dir = folder,
-                          .env = {}};
+    const Command command = make_command("cmd", {"/d", "/c", "mklink", "/J", link, target}, folder);
     try {
         return runner.capture(command).exit_code == 0 &&
                std::filesystem::symlink_status(folder / link).type() !=

@@ -10,11 +10,6 @@
 
 namespace brace {
 
-// True when `path` names something below `folder`, not `folder` itself. Compares the paths as
-// given; resolve links first where they matter.
-[[nodiscard]] bool is_strictly_inside(const std::filesystem::path& path,
-                                      const std::filesystem::path& folder);
-
 // The folder `brace clean` deletes: <root>/build, or <root>/build/<preset> with a preset. Throws
 // UsageError when the preset is not a preset name or, on Windows, is a device name such as `NUL`,
 // and Error when <root>/build is a link or a junction, is not a folder, or when the target

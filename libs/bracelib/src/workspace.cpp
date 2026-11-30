@@ -1,7 +1,9 @@
 #include "bracelib/workspace.hpp"
 
 #include "bracelib/capped_read.hpp"
+#include "bracelib/cmake_edit.hpp"
 #include "bracelib/errors.hpp"
+#include "bracelib/file_tree.hpp"
 #include "bracelib/names.hpp"
 #include "bracelib/toml.hpp"
 #include "bracelib/utf8.hpp"
@@ -43,6 +45,13 @@ std::string read_manifest_text(const std::filesystem::path& file,
 bool is_existing_file(const std::filesystem::path& file) {
     std::error_code error;
     return std::filesystem::is_regular_file(file, error);
+}
+
+// A regular file, not a link to one.
+bool is_regular_file_itself(const std::filesystem::path& file) {
+    std::error_code error;
+    return std::filesystem::symlink_status(file, error).type() ==
+           std::filesystem::file_type::regular;
 }
 
 bool is_symbolic_link(const std::filesystem::path& file) {
@@ -127,14 +136,6 @@ bool is_safe_member_path(std::string_view path) {
     }
 }
 
-// True when `inner` is strictly below `outer` once links are resolved.
-bool resolves_inside(const std::filesystem::path& outer, const std::filesystem::path& inner) {
-    const std::filesystem::path relative =
-        std::filesystem::weakly_canonical(inner).lexically_relative(
-            std::filesystem::weakly_canonical(outer));
-    return !relative.empty() && *relative.begin() != ".." && relative != ".";
-}
-
 std::filesystem::path member_path(const std::filesystem::path& root, std::string_view entry,
                                   const SourceLocation& location) {
     if (const std::optional<std::string> problem = member_path_problem(root, entry)) {
@@ -217,16 +218,39 @@ bool has_workspace_table(const std::filesystem::path& manifest) {
     return read_manifest(manifest, manifest).has_table("workspace");
 }
 
+bool declares_workspace(const std::filesystem::path& manifest) {
+    if (!is_regular_file_itself(manifest)) {
+        return false;
+    }
+    const std::optional<std::string> text = read_capped(manifest, max_manifest_bytes);
+    return text && declares_table(*text, "workspace");
+}
+
+// The first folder from `start` upwards, `start` included, whose brace.toml satisfies
+// `is_workspace_manifest`.
+template <typename Predicate>
+std::optional<std::filesystem::path> first_folder_upwards(const std::filesystem::path& start,
+                                                          Predicate is_workspace_manifest) {
+    std::filesystem::path folder = normalized_absolute(start);
+    while (true) {
+        if (is_workspace_manifest(folder / manifest_file_name)) {
+            return folder;
+        }
+        if (!folder.has_relative_path()) {
+            return std::nullopt;
+        }
+        folder = folder.parent_path();
+    }
+}
+
 // "a, b, c"
 std::string joined_names(const std::vector<const Member*>& members) {
-    std::string names;
+    std::vector<std::string> names;
+    names.reserve(members.size());
     for (const Member* member : members) {
-        if (!names.empty()) {
-            names += ", ";
-        }
-        names += member->name;
+        names.push_back(member->name);
     }
-    return names;
+    return comma_separated(names);
 }
 
 std::string member_names(const Workspace& workspace) {
@@ -298,7 +322,8 @@ std::optional<std::string> member_path_problem(const std::filesystem::path& root
                "`/`, with no `.`, `..`, `\\` or `:`, no name starting with `-` or `@`, and no "
                "name ending in `.` or a space";
     }
-    if (!resolves_inside(root, root / path_from_utf8(entry))) {
+    if (!is_strictly_inside(std::filesystem::weakly_canonical(root / path_from_utf8(entry)),
+                            std::filesystem::weakly_canonical(root))) {
         return "member path " + in_backticks(entry) +
                " leads outside the workspace through a link; move the member inside the "
                "workspace";
@@ -327,18 +352,38 @@ std::string read_root_file(const std::filesystem::path& root, std::string_view n
     return std::move(*text);
 }
 
-std::optional<std::filesystem::path> find_workspace_root(const std::filesystem::path& start) {
-    std::filesystem::path folder = normalized_absolute(start);
-    while (true) {
-        const std::filesystem::path manifest = folder / manifest_file_name;
-        if (is_existing_file(manifest) && has_workspace_table(manifest)) {
-            return folder;
-        }
-        if (!folder.has_relative_path()) {
-            return std::nullopt;
-        }
-        folder = folder.parent_path();
+std::optional<std::string> undeclared_example_note(const Workspace& workspace,
+                                                   const Member& library,
+                                                   std::string_view example) {
+    const std::filesystem::path cmake_lists = library.path / "CMakeLists.txt";
+    const std::filesystem::path file = workspace.root / cmake_lists;
+    if (!is_regular_file_itself(file)) {
+        return std::nullopt;
     }
+    const std::optional<std::string> text = read_capped(file, max_manifest_bytes);
+    const std::optional<std::vector<std::string>> examples =
+        text ? declared_examples(*text, library.name) : std::nullopt;
+    if (!examples || std::ranges::find(*examples, example) != examples->end()) {
+        return std::nullopt;
+    }
+    const std::string shown_file = generic_utf8_from_path(cmake_lists);
+    if (examples->empty()) {
+        return shown_file + " adds no examples for " + in_backticks(library.name) +
+               "; add one there with brace_add_example()";
+    }
+    return shown_file + " adds no example named " + in_backticks(example) +
+           "; the examples it adds: " + comma_separated(*examples);
+}
+
+std::optional<std::filesystem::path> find_workspace_root(const std::filesystem::path& start) {
+    return first_folder_upwards(start, [](const std::filesystem::path& manifest) {
+        return is_existing_file(manifest) && has_workspace_table(manifest);
+    });
+}
+
+std::optional<std::filesystem::path>
+find_declared_workspace_root(const std::filesystem::path& start) {
+    return first_folder_upwards(start, declares_workspace);
 }
 
 Workspace load_workspace(const std::filesystem::path& root) {

@@ -208,4 +208,15 @@ std::string quoted_excerpt(std::string_view text, std::size_t max_bytes) {
     return "`" + shorten_utf8(text, max_bytes) + "`";
 }
 
+std::string comma_separated(const std::vector<std::string>& items) {
+    std::string joined;
+    for (const std::string& item : items) {
+        if (!joined.empty()) {
+            joined += ", ";
+        }
+        joined += item;
+    }
+    return joined;
+}
+
 } // namespace brace

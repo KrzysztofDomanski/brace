@@ -325,10 +325,8 @@ std::string regex_escaped(std::string_view text) {
 
 Command gcovr_command(const Workspace& workspace, const CoverageTools& tools,
                       const std::filesystem::path& build_dir) {
-    Command command{.program = utf8_from_path(tools.report),
-                    .args = {"--root", utf8_from_path(workspace.root)},
-                    .working_dir = workspace.root,
-                    .env = {}};
+    Command command = make_command(utf8_from_path(tools.report),
+                                   {"--root", utf8_from_path(workspace.root)}, workspace.root);
     if (!tools.gcov.empty()) {
         command.args.emplace_back("--gcov-executable");
         command.args.push_back(gcovr_word(utf8_from_path(tools.gcov)));
@@ -371,12 +369,11 @@ std::vector<std::string> coverage_objects(const Workspace& workspace,
 std::vector<Command> llvm_commands(const Workspace& workspace, const CoverageTools& tools,
                                    const std::filesystem::path& build_dir, const HostInfo& host) {
     const std::filesystem::path profdata = build_dir / profdata_file;
-    const Command merge{.program = utf8_from_path(tools.merge),
-                        .args = {"merge", "-sparse",
-                                 utf8_from_path(coverage_profiles_dir(build_dir)), "-o",
-                                 utf8_from_path(profdata)},
-                        .working_dir = workspace.root,
-                        .env = {}};
+    const Command merge =
+        make_command(utf8_from_path(tools.merge),
+                     {"merge", "-sparse", utf8_from_path(coverage_profiles_dir(build_dir)), "-o",
+                      utf8_from_path(profdata)},
+                     workspace.root);
     std::vector<std::string> inputs;
     const std::vector<std::string> objects = coverage_objects(workspace, build_dir, host);
     for (std::size_t index = 0; index < objects.size(); ++index) {
@@ -388,15 +385,9 @@ std::vector<Command> llvm_commands(const Workspace& workspace, const CoverageToo
     inputs.push_back("-instr-profile=" + utf8_from_path(profdata));
     inputs.push_back("-ignore-filename-regex=" + std::string(llvm_ignored_files));
 
-    Command report{.program = utf8_from_path(tools.report),
-                   .args = {"report"},
-                   .working_dir = workspace.root,
-                   .env = {}};
+    Command report = make_command(utf8_from_path(tools.report), {"report"}, workspace.root);
     report.args.insert(report.args.end(), inputs.begin(), inputs.end());
-    Command show{.program = utf8_from_path(tools.report),
-                 .args = {"show"},
-                 .working_dir = workspace.root,
-                 .env = {}};
+    Command show = make_command(utf8_from_path(tools.report), {"show"}, workspace.root);
     show.args.insert(show.args.end(), inputs.begin(), inputs.end());
     show.args.emplace_back("-format=html");
     show.args.push_back("-output-dir=" +
@@ -488,11 +479,9 @@ std::vector<std::string> memcheck_arguments(const std::filesystem::path& valgrin
 Command valgrind_app_command(const std::filesystem::path& valgrind,
                              const std::filesystem::path& executable,
                              const std::vector<std::string>& args) {
-    Command command{.program = utf8_from_path(valgrind),
-                    .args =
-                        std::vector<std::string>(valgrind_options.begin(), valgrind_options.end()),
-                    .working_dir = {},
-                    .env = {}};
+    Command command =
+        make_command(utf8_from_path(valgrind),
+                     std::vector<std::string>(valgrind_options.begin(), valgrind_options.end()));
     command.args.push_back(utf8_from_path(executable));
     command.args.insert(command.args.end(), args.begin(), args.end());
     return command;

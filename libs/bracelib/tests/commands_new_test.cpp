@@ -253,8 +253,9 @@ TEST(NewCommand, WarnsAndSucceedsWhenTheCommitFails) {
 
     EXPECT_EQ(exit_code, 0);
     EXPECT_EQ(runner.commands().size(), 3U);
-    EXPECT_NE(harness.console.err().find("warning: git commit failed; set user.name and "
-                                         "user.email, then commit\n"),
+    EXPECT_NE(harness.console.err().find(
+                  "warning: git commit failed; the files are staged, so fix what git reported "
+                  "(often a missing user.name or user.email) and run `git commit`\n"),
               std::string::npos)
         << harness.console.err();
     EXPECT_NE(harness.console.err().find("Created app `demo`"), std::string::npos);
@@ -385,6 +386,19 @@ TEST(NewCommand, AcceptsAFolderNextToTheMembersOfAWorkspace) {
     (void)run_new(ctx, request);
 
     EXPECT_TRUE(fs::is_regular_file(harness.temp.path() / "outer" / "tools" / "brace.toml"));
+}
+
+TEST(NewCommand, IgnoresAnUnrelatedBraceTomlAboveThatDoesNotParse) {
+    CommandHarness harness;
+    write_file(harness.temp.path() / "brace.toml", "this is = = not toml\n");
+    Context ctx = harness.context();
+    NewRequest request = new_request("demo");
+    request.vcs = Vcs::none;
+
+    const int exit_code = run_new(ctx, request);
+
+    EXPECT_EQ(exit_code, 0);
+    EXPECT_TRUE(fs::is_regular_file(harness.temp.path() / "demo" / "brace.toml"));
 }
 
 TEST(NewCommand, QuotesAFolderWithASpaceInTheNextSteps) {

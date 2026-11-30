@@ -33,6 +33,29 @@ struct StepOutcome {
     std::string start_failure;
 };
 
+// What `git rev-parse --local-env-vars` lists: the variables git itself clears before it runs a
+// command in another repository. git exports them to hooks and `git -c` sets GIT_CONFIG_PARAMETERS,
+// so brace run from a hook would otherwise commit into the outer repository, borrow its objects
+// or pick up its configuration. The GIT_CONFIG_KEY_<n> and GIT_CONFIG_VALUE_<n> pairs are read
+// only up to GIT_CONFIG_COUNT, so clearing the count is enough.
+std::vector<std::string> repository_local_variables() {
+    return {"GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_CONFIG",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_COUNT",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_IMPLICIT_WORK_TREE",
+            "GIT_GRAFT_FILE",
+            "GIT_INDEX_FILE",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_REPLACE_REF_BASE",
+            "GIT_PREFIX",
+            "GIT_SHALLOW_FILE",
+            "GIT_COMMON_DIR"};
+}
+
 std::string without_repository(const Context& ctx) {
     return ctx.dry_run() ? "the workspace would have no repository"
                          : "created the workspace without a repository";
@@ -61,7 +84,8 @@ std::vector<GitStep> repository_steps(const Context& ctx, const std::filesystem:
         return Command{.program = std::string(git_program),
                        .args = std::move(args),
                        .working_dir = root,
-                       .env = {}};
+                       .env = {},
+                       .unset_env = repository_local_variables()};
     };
     std::vector<GitStep> steps{
         {.command = git({"init", "-q"}),
@@ -77,9 +101,10 @@ std::vector<GitStep> repository_steps(const Context& ctx, const std::filesystem:
                          .warning_on_failure = "git add failed; the repository has no commit yet, "
                                                "so add the files and commit them yourself"});
     }
-    steps.push_back(
-        {.command = git({"commit", "-q", "-m", std::string(commit_message)}),
-         .warning_on_failure = "git commit failed; set user.name and user.email, then commit"});
+    steps.push_back({.command = git({"commit", "-q", "-m", std::string(commit_message)}),
+                     .warning_on_failure =
+                         "git commit failed; the files are staged, so fix what git reported "
+                         "(often a missing user.name or user.email) and run `git commit`"});
     return steps;
 }
 

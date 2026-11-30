@@ -2,9 +2,12 @@
 #include "bracelib/cmake_driver.hpp"
 #include "bracelib/commands.hpp"
 #include "bracelib/presets.hpp"
+#include "bracelib/utf8.hpp"
 #include "bracelib/workspace.hpp"
 
+#include <cstddef>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -12,12 +15,31 @@ namespace brace {
 
 namespace {
 
+constexpr std::size_t max_quoted_filter_length = 64;
+
 // --sanitize picks the sanitizer's preset over the profile flags (design section 19).
 std::string test_preset(const TestRequest& request, const Workspace& workspace) {
     if (request.sanitize) {
         return std::string(sanitizer_preset(*request.sanitize));
     }
     return select_preset(request.profile, workspace);
+}
+
+// ctest exits 0 when -R matches nothing, which reads as a passing run.
+void warn_when_no_test_matched(Context& ctx, const Workspace& workspace, std::string_view preset,
+                               const TestSelection& selection) {
+    if (count_selected_tests(ctx, workspace, preset, selection) != 0) {
+        return;
+    }
+    const std::string filter = quoted_excerpt(*selection.filter, max_quoted_filter_length);
+    if (selection.member) {
+        ctx.console().warning("no test of `" + *selection.member + "` matches " + filter +
+                              ", so no tests ran; list the names with `brace test -p " +
+                              *selection.member + " -- -N`");
+        return;
+    }
+    ctx.console().warning("no test name matches " + filter +
+                          ", so no tests ran; list the names with `brace test -- -N`");
 }
 
 } // namespace
@@ -45,7 +67,11 @@ int run_test(Context& ctx, const TestRequest& request) {
     if (is_sanitizer_preset(preset)) {
         selection.env = sanitizer_env(ctx.env(), ctx.host());
     }
-    return run_tests(ctx, workspace, preset, selection);
+    const int tested = run_tests(ctx, workspace, preset, selection);
+    if (tested == 0 && selection.filter) {
+        warn_when_no_test_matched(ctx, workspace, preset, selection);
+    }
+    return tested;
 }
 
 } // namespace brace

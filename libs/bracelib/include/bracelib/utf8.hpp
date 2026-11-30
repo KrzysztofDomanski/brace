@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace brace {
 
@@ -47,5 +48,8 @@ namespace brace {
 // shorten_utf8 in backticks, for quoting file contents or user input in an error message
 // without letting a huge value flood the line.
 [[nodiscard]] std::string quoted_excerpt(std::string_view text, std::size_t max_bytes);
+
+// The items joined with ", " for a message, such as "core, server".
+[[nodiscard]] std::string comma_separated(const std::vector<std::string>& items);
 
 } // namespace brace

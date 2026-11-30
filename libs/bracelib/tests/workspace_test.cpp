@@ -130,6 +130,33 @@ TEST(FindWorkspaceRoot, StopsAtAManifestThatDoesNotParse) {
     EXPECT_THROW((void)brace::find_workspace_root(temp.path() / "libs/core"), brace::ManifestError);
 }
 
+TEST(FindDeclaredWorkspaceRoot, PassesOverAManifestThatDoesNotParse) {
+    const brace::TempDir temp;
+    write_file(temp.path() / "brace.toml", "this is = = not toml\n");
+
+    EXPECT_EQ(brace::find_declared_workspace_root(temp.path() / "inner"), std::nullopt);
+}
+
+TEST(FindDeclaredWorkspaceRoot, FindsABrokenManifestWithAWorkspaceTable) {
+    const brace::TempDir temp;
+    write_file(temp.path() / "brace.toml", "[workspace]\nname = \"unterminated\n");
+
+    const auto root = brace::find_declared_workspace_root(temp.path() / "inner");
+
+    ASSERT_TRUE(root.has_value());
+    EXPECT_TRUE(fs::equivalent(*root, temp.path()));
+}
+
+TEST(FindDeclaredWorkspaceRoot, PassesOverAMemberManifestToTheWorkspaceAbove) {
+    const brace::TempDir temp;
+    write_demo_workspace(temp.path());
+
+    const auto root = brace::find_declared_workspace_root(temp.path() / "libs/core/src");
+
+    ASSERT_TRUE(root.has_value());
+    EXPECT_TRUE(fs::equivalent(*root, temp.path()));
+}
+
 TEST(RequireWorkspace, SaysWhenItIsNotInsideAWorkspace) {
     const brace::TempDir temp;
 

@@ -35,6 +35,8 @@ namespace {
 constexpr std::string_view passthrough_separator = "--";
 constexpr std::string_view program_name = "brace";
 constexpr int default_cxx_std = 20;
+constexpr std::string_view empty_option_value =
+    "the value is empty; give a value or leave the option out";
 
 // The command line split at the first `--`: what CLI11 parses, and the arguments brace passes on
 // untouched to the program `run`, `test` or `valgrind` starts.
@@ -284,7 +286,8 @@ CommandEntry register_run(CLI::App& app, OptionValues& values) {
                       "The app to run, or the library whose example to run");
     command
         ->add_option("--example", values.run.example,
-                     "Run examples/<NAME>.cpp of a library member instead of an app")
+                     "Build and run the target <member>_example_<NAME> of a library member "
+                     "instead of an app; brace_add_example adds one for examples/<NAME>.cpp")
         ->type_name("NAME");
     return {.command = command,
             .takes_passthrough = true,
@@ -411,8 +414,7 @@ void reject_empty_values(CLI::App& app) {
             "");
     };
     // A positional such as `name` may be required, so leaving it out is not a way out.
-    const CLI::Validator non_empty_option =
-        refuse_empty("the value is empty; give a value or leave the option out");
+    const CLI::Validator non_empty_option = refuse_empty(std::string(empty_option_value));
     const CLI::Validator non_empty_positional = refuse_empty("the value is empty; give a value");
     for (CLI::Option* option : app.get_options()) {
         if (option->get_expected_max() > 0) {
@@ -446,6 +448,24 @@ std::string brace_style_message(std::string message) {
         message.at(0) = to_lower_ascii(message.at(0));
     }
     return message;
+}
+
+// CLI11 reads `--profile=` as a missing value ("1 required TEXT missing"); brace reports it the way
+// it reports `--profile ""`.
+std::string usage_message(const CLI::ParseError& error, const std::vector<std::string>& own_args) {
+    const std::string_view message = error.what();
+    for (const std::string& arg : own_args) {
+        const bool is_empty_long_value =
+            arg.starts_with("--") && arg.find('=') == arg.size() - 1 && arg.size() > 3;
+        if (!is_empty_long_value) {
+            continue;
+        }
+        const std::string option = arg.substr(0, arg.size() - 1);
+        if (message.starts_with(option + ":")) {
+            return option + ": " + std::string(empty_option_value);
+        }
+    }
+    return std::string(message);
 }
 
 std::string help_command(const CLI::App& app) {
@@ -535,7 +555,7 @@ ParseOutcome parse_command_line(const std::vector<std::string>& args, std::ostre
         if (error.get_exit_code() == static_cast<int>(CLI::ExitCodes::Success)) {
             return {.invocation = std::nullopt, .exit_code = app.exit(error, out, out)};
         }
-        report_usage_error(console, error.what(), help_command(app));
+        report_usage_error(console, usage_message(error, split.own), help_command(app));
         return {.invocation = std::nullopt, .exit_code = exit_usage_error};
     }
     const CommandEntry* entry = chosen_command(commands);

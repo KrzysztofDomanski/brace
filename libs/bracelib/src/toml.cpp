@@ -58,6 +58,38 @@ bool is_bare_key_char(char c) noexcept {
            c == '-';
 }
 
+std::string_view trim_spaces(std::string_view text) noexcept {
+    constexpr std::string_view spaces = " \t\r";
+    const std::size_t first = text.find_first_not_of(spaces);
+    if (first == std::string_view::npos) {
+        return {};
+    }
+    return text.substr(first, text.find_last_not_of(spaces) - first + 1);
+}
+
+bool is_quoted(std::string_view text, std::string_view content) noexcept {
+    return text.size() == content.size() + 2 && (text.front() == '"' || text.front() == '\'') &&
+           text.back() == text.front() && text.substr(1, content.size()) == content;
+}
+
+// `[ table ]`, `["table"]` or `['table'] # comment`, with nothing else on the line.
+bool is_header_line(std::string_view line, std::string_view table) noexcept {
+    line = trim_spaces(line);
+    if (!line.starts_with('[') || line.starts_with("[[")) {
+        return false;
+    }
+    const std::size_t closing = line.find(']');
+    if (closing == std::string_view::npos) {
+        return false;
+    }
+    const std::string_view rest = trim_spaces(line.substr(closing + 1));
+    if (!rest.empty() && !rest.starts_with('#')) {
+        return false;
+    }
+    const std::string_view name = trim_spaces(line.substr(1, closing - 1));
+    return name == table || is_quoted(name, table);
+}
+
 // Tabs are allowed in strings and comments; every other control character is not.
 bool is_control_char(char c) noexcept {
     return is_ascii_control(c) && c != '\t';
@@ -710,6 +742,20 @@ std::optional<std::int64_t> TomlDocument::optional_integer(std::string_view tabl
 
 TomlDocument parse_toml(std::string_view text, const std::filesystem::path& file) {
     return {file, Parser(text, file).parse()};
+}
+
+bool declares_table(std::string_view text, std::string_view table) noexcept {
+    if (text.starts_with(byte_order_mark)) {
+        text.remove_prefix(byte_order_mark.size());
+    }
+    while (!text.empty()) {
+        const std::size_t newline = text.find('\n');
+        if (is_header_line(text.substr(0, newline), table)) {
+            return true;
+        }
+        text.remove_prefix(newline == std::string_view::npos ? text.size() : newline + 1);
+    }
+    return false;
 }
 
 } // namespace brace

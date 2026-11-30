@@ -105,9 +105,15 @@ std::vector<std::string> child_environment(const Command& command) {
     for (const std::string_view entry : process_environment()) {
         entries.emplace_back(entry);
     }
-    for (const auto& [name, value] : command.env) {
+    const auto remove_variable = [&entries](std::string_view name) {
         std::erase_if(entries,
                       [&](const std::string& entry) { return variable_name(entry) == name; });
+    };
+    for (const std::string& name : command.unset_env) {
+        remove_variable(name);
+    }
+    for (const auto& [name, value] : command.env) {
+        remove_variable(name);
         entries.push_back(name + '=' + value);
     }
     return entries;

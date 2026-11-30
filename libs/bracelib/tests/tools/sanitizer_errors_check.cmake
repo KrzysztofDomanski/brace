@@ -23,11 +23,12 @@ if(NOT write_result EQUAL 0)
 endif()
 
 # One build folder for every run: the compiler is detected once, and each run
-# sets the sanitizer value again.
+# sets the sanitizer value and build type again.
+set(build_type Debug)
 function(configure_with value out_result out_output)
     execute_process(
         COMMAND "${CMAKE_COMMAND}" -S "${WORK_DIR}" -B "${WORK_DIR}/build" -G "${GENERATOR}"
-            "-DCMAKE_CXX_COMPILER=${CXX_COMPILER}" -DCMAKE_BUILD_TYPE=Debug
+            "-DCMAKE_CXX_COMPILER=${CXX_COMPILER}" "-DCMAKE_BUILD_TYPE=${build_type}"
             -DBUILD_TESTING=OFF "-DSANCHECK_SANITIZER=${value}"
         RESULT_VARIABLE result
         OUTPUT_VARIABLE output
@@ -43,8 +44,8 @@ function(expect_error value)
     string(CONCAT expected ${ARGN})
     configure_with("${value}" result output)
     if(result EQUAL 0)
-        message(FATAL_ERROR "configure with SANCHECK_SANITIZER=\"${value}\" succeeded; "
-            "expected: ${expected}\n${output}")
+        message(FATAL_ERROR "${build_type} configure with SANCHECK_SANITIZER=\"${value}\" "
+            "succeeded; expected: ${expected}\n${output}")
     endif()
     string(FIND "${output}" "SANCHECK_SANITIZER=\"${value}\": ${expected}" at)
     if(at EQUAL -1)
@@ -80,11 +81,13 @@ elseif(NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
         "Use address or address,undefined on this system.")
 endif()
 
-# Every run is a Debug build.
 if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows" AND CXX_COMPILER_ID STREQUAL "Clang"
    AND CXX_FRONTEND_VARIANT STREQUAL "GNU")
-    expect_error("undefined" "UndefinedBehaviorSanitizer alone does not link in a Debug build "
-        "with clang++ on Windows. Use address,undefined, or a non-Debug build.")
+    foreach(build_type IN ITEMS Debug Release)
+        expect_error("undefined" "UndefinedBehaviorSanitizer alone does not link with clang++ on "
+            "Windows. Use address,undefined, or configure with clang-cl.")
+    endforeach()
+    set(build_type Debug)
 endif()
 
 if(CXX_COMPILER_ID STREQUAL "MSVC")

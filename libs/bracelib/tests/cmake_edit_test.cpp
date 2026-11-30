@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -324,6 +325,31 @@ TEST(MarkerBlockEdit, RefusesAnEmptyFile) {
               "CMakeLists.txt is missing the lines `# brace:members:begin` and "
               "`# brace:members:end`; add them back above and below the add_subdirectory() "
               "lines for apps/ and libs/");
+}
+
+TEST(DeclaredExamples, ListsTheMembersExamplesInFileOrder) {
+    const std::string_view text = "brace_add_library(core STATIC SOURCES src/core.cpp)\n"
+                                  "brace_add_example(core basic examples/basic.cpp)\n"
+                                  "  BRACE_ADD_EXAMPLE( core  stress examples/stress.cpp )\n"
+                                  "brace_add_example(other demo examples/demo.cpp)\n";
+
+    EXPECT_EQ(brace::declared_examples(text, "core"), (Strings{"basic", "stress"}));
+}
+
+TEST(DeclaredExamples, IgnoresCommentsAndLongerCommandNames) {
+    const std::string_view text = "# brace_add_example(core old examples/old.cpp)\n"
+                                  "brace_add_examples(core many)\n";
+
+    EXPECT_EQ(brace::declared_examples(text, "core"), Strings{});
+}
+
+TEST(DeclaredExamples, GivesUpOnCallsItCannotReadWithoutCMake) {
+    for (const std::string_view text : {"brace_add_example(${member} basic examples/basic.cpp)\n",
+                                        "brace_add_example(core \"basic\" examples/basic.cpp)\n",
+                                        "brace_add_example(core\n    basic examples/basic.cpp)\n",
+                                        "brace_add_example\n(core basic examples/basic.cpp)\n"}) {
+        EXPECT_EQ(brace::declared_examples(text, "core"), std::nullopt) << text;
+    }
 }
 
 } // namespace

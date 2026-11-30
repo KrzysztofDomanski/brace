@@ -150,6 +150,116 @@ TEST(RunCommand, ExampleWithSeveralLibrariesNeedsMember) {
               "the workspace has several libraries; choose one with -p: demo, plug");
 }
 
+TEST(RunCommand, ExampleWhoseBuildFailsListsTheExamplesTheLibraryAdds) {
+    WorkspaceFixture fixture(MemberKind::static_library);
+    fixture.configured("dev");
+    fixture.harness.runner.script_exit_code("cmake", 1);
+    RunRequest request;
+    request.example = "stress";
+
+    const int code = run(fixture, request);
+
+    EXPECT_EQ(code, 1);
+    EXPECT_EQ(fixture.shown_commands(),
+              (Lines{"cmake --build --preset dev --target demo_example_stress"}));
+    EXPECT_NE(fixture.harness.console.err().find(
+                  "warning: libs/demo/CMakeLists.txt adds no example named `stress`; the "
+                  "examples it adds: basic\n"),
+              std::string::npos)
+        << fixture.harness.console.err();
+}
+
+TEST(RunCommand, ExampleWhoseBuildFailsInALibraryWithoutExamplesSaysHowToAddOne) {
+    WorkspaceFixture fixture(MemberKind::static_library);
+    write_file(fixture.root / "libs" / "demo" / "CMakeLists.txt",
+               "brace_add_library(demo STATIC SOURCES src/demo.cpp)\n");
+    fixture.configured("dev");
+    fixture.harness.runner.script_exit_code("cmake", 1);
+    RunRequest request;
+    request.example = "basic";
+
+    const int code = run(fixture, request);
+
+    EXPECT_EQ(code, 1);
+    EXPECT_NE(fixture.harness.console.err().find(
+                  "warning: libs/demo/CMakeLists.txt adds no examples for `demo`; add one there "
+                  "with brace_add_example()\n"),
+              std::string::npos)
+        << fixture.harness.console.err();
+}
+
+TEST(RunCommand, FailedBuildOfAnExampleTheLibraryAddsGetsNoNote) {
+    WorkspaceFixture fixture(MemberKind::static_library);
+    fixture.configured("dev");
+    fixture.harness.runner.script_exit_code("cmake", 2);
+    RunRequest request;
+    request.example = "basic";
+
+    const int code = run(fixture, request);
+
+    EXPECT_EQ(code, 2);
+    EXPECT_EQ(fixture.harness.console.err().find("warning:"), std::string::npos)
+        << fixture.harness.console.err();
+}
+
+TEST(RunCommand, RunsAnExampleAddedFromASubfolder) {
+    WorkspaceFixture fixture(MemberKind::static_library);
+    write_file(fixture.root / "libs" / "demo" / "CMakeLists.txt",
+               "brace_add_library(demo STATIC SOURCES src/demo.cpp)\n"
+               "add_subdirectory(examples)\n");
+    write_file(fixture.root / "libs" / "demo" / "examples" / "CMakeLists.txt",
+               "brace_add_example(demo stress stress.cpp)\n");
+    fixture.configured("dev");
+    const fs::path executable = fixture.built("dev", "demo_example_stress.exe");
+    RunRequest request;
+    request.example = "stress";
+
+    const int code = run(fixture, request);
+
+    EXPECT_EQ(code, 0);
+    const std::vector<Command>& commands = fixture.harness.runner.commands();
+    ASSERT_EQ(commands.size(), 2U);
+    EXPECT_EQ(display_command(commands.at(0)),
+              "cmake --build --preset dev --target demo_example_stress");
+    EXPECT_EQ(commands.at(1).program, utf8_from_path(executable));
+}
+
+TEST(RunCommand, RunsAnExampleMadeWithAPlainAddExecutable) {
+    WorkspaceFixture fixture(MemberKind::static_library);
+    write_file(fixture.root / "libs" / "demo" / "CMakeLists.txt",
+               "brace_add_library(demo STATIC SOURCES src/demo.cpp)\n"
+               "add_executable(demo_example_stress examples/stress.cpp)\n"
+               "target_link_libraries(demo_example_stress PRIVATE demo)\n");
+    fixture.configured("dev");
+    const fs::path executable = fixture.built("dev", "demo_example_stress.exe");
+    RunRequest request;
+    request.example = "stress";
+
+    const int code = run(fixture, request);
+
+    EXPECT_EQ(code, 0);
+    const std::vector<Command>& commands = fixture.harness.runner.commands();
+    ASSERT_EQ(commands.size(), 2U);
+    EXPECT_EQ(display_command(commands.at(0)),
+              "cmake --build --preset dev --target demo_example_stress");
+    EXPECT_EQ(commands.at(1).program, utf8_from_path(executable));
+}
+
+TEST(RunCommand, ExampleAddedInAWayBraceCannotReadIsLeftToTheBuild) {
+    WorkspaceFixture fixture(MemberKind::static_library);
+    write_file(fixture.root / "libs" / "demo" / "CMakeLists.txt",
+               "brace_add_example(${name} stress examples/stress.cpp)\n");
+    fixture.configured("dev");
+    (void)fixture.built("dev", "demo_example_stress.exe");
+    RunRequest request;
+    request.example = "stress";
+
+    (void)run(fixture, request);
+
+    EXPECT_EQ(display_command(fixture.harness.runner.commands().front()),
+              "cmake --build --preset dev --target demo_example_stress");
+}
+
 TEST(RunCommand, FindsTheExecutableOfAMultiConfigBuild) {
     WorkspaceFixture fixture;
     fixture.configured("dev", "CMAKE_BUILD_TYPE:STRING=Debug\n"

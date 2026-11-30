@@ -81,7 +81,7 @@ TEST(FallbackGenerator, IsVisualStudioOnWindowsAndMakefilesElsewhere) {
     EXPECT_EQ(fallback_generator(HostInfo{.os = HostOs::macos, .arm64 = true}), "Unix Makefiles");
 }
 
-TEST(ConfigureCommand, RunsThePresetFromTheRoot) {
+TEST(ConfigureCommandLine, RunsThePresetFromTheRoot) {
     const Workspace workspace = workspace_of({});
 
     const Command command = configure_command(workspace, "dev", GeneratorOverride{});
@@ -92,14 +92,14 @@ TEST(ConfigureCommand, RunsThePresetFromTheRoot) {
     EXPECT_TRUE(command.env.empty());
 }
 
-TEST(ConfigureCommand, PassesTheGeneratorOverride) {
+TEST(ConfigureCommandLine, PassesTheGeneratorOverride) {
     const Command command = configure_command(workspace_of({}), "release",
                                               GeneratorOverride{.generator = "Unix Makefiles"});
 
     EXPECT_EQ(command.args, (Args{"--preset", "release", "-G", "Unix Makefiles"}));
 }
 
-TEST(BuildCommand, BuildsEverythingByDefault) {
+TEST(BuildCommandLine, BuildsEverythingByDefault) {
     const Command command = build_command(workspace_of({}), "dev", BuildOptions{});
 
     EXPECT_EQ(command.program, "cmake");
@@ -107,7 +107,7 @@ TEST(BuildCommand, BuildsEverythingByDefault) {
     EXPECT_EQ(command.working_dir, fs::path("/work/demo"));
 }
 
-TEST(BuildCommand, PassesConfigurationTargetsJobsAndVerbose) {
+TEST(BuildCommandLine, PassesConfigurationTargetsJobsAndVerbose) {
     const BuildOptions options{
         .targets = {"core", "core_tests"}, .jobs = 8, .verbose = true, .configuration = "Debug"};
 
@@ -117,7 +117,7 @@ TEST(BuildCommand, PassesConfigurationTargetsJobsAndVerbose) {
                                   "core", "core_tests", "-j", "8", "-v"}));
 }
 
-TEST(CtestCommand, RunsThePresetFromTheRoot) {
+TEST(CtestCommandLine, RunsThePresetFromTheRoot) {
     const Command command = ctest_command(workspace_of({}), "dev", TestSelection{});
 
     EXPECT_EQ(command.program, "ctest");
@@ -125,7 +125,7 @@ TEST(CtestCommand, RunsThePresetFromTheRoot) {
     EXPECT_EQ(command.working_dir, fs::path("/work/demo"));
 }
 
-TEST(CtestCommand, SelectsByAnchoredMemberLabelAndFilterThenAppendsExtraArgs) {
+TEST(CtestCommandLine, SelectsByAnchoredMemberLabelAndFilterThenAppendsExtraArgs) {
     const TestSelection selection{.member = "core",
                                   .filter = "Add.*",
                                   .extra = {"--repeat", "until-fail:3"},
@@ -381,7 +381,7 @@ TEST(EnsureConfigured, MissingCMakeIsAnErrorWithAnInstallHint) {
     EXPECT_TRUE(harness.runner.commands().empty());
 }
 
-TEST(CtestCommand, KeepsFilterAndExtraArgumentsAsSingleArguments) {
+TEST(CtestCommandLine, KeepsFilterAndExtraArgumentsAsSingleArguments) {
     const TestSelection selection{.member = {},
                                   .filter = "Greet (fast|slow)$",
                                   .extra = {"--output-junit", "out dir/r.xml", ""},

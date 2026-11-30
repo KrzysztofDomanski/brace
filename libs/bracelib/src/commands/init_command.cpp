@@ -96,9 +96,9 @@ InitPlan plan_init(Context& ctx, const std::filesystem::path& folder, FileSet fi
         if (!entry_exists(folder / file.relative_path)) {
             plan.transaction.add_new_file(file.relative_path, std::move(file.content));
         } else if (is_cmake_helper(file.relative_path)) {
-            throw Error(generic_utf8_from_path(file.relative_path) +
-                        " already exists and brace init writes its own CMake helpers there; "
-                        "move it away first");
+            throw Error(shown_path(ctx, folder / file.relative_path) +
+                        " already exists and `brace init` writes its own CMake helpers to "
+                        "cmake/; move it away first");
         } else {
             plan.kept.push_back(file.relative_path);
         }
@@ -106,9 +106,10 @@ InitPlan plan_init(Context& ctx, const std::filesystem::path& folder, FileSet fi
     return plan;
 }
 
-void report_kept_files(Context& ctx, const std::vector<std::filesystem::path>& kept) {
+void report_kept_files(Context& ctx, const std::filesystem::path& folder,
+                       const std::vector<std::filesystem::path>& kept) {
     for (const std::filesystem::path& path : kept) {
-        const std::string shown = generic_utf8_from_path(path);
+        const std::string shown = shown_path(ctx, folder / path);
         if (ctx.dry_run()) {
             ctx.console().info("would keep " + shown + " (it already exists)");
         } else {
@@ -142,7 +143,7 @@ int run_init(Context& ctx, const InitRequest& request) {
     const bool has_users_files = !is_empty_folder(folder);
 
     write_or_show_plan(ctx, plan.transaction, folder);
-    report_kept_files(ctx, plan.kept);
+    report_kept_files(ctx, folder, plan.kept);
     // An existing repository is the user's; brace adds no commit to it (R3).
     if (request.vcs == Vcs::git && !entry_exists(folder / ".git")) {
         init_repository(ctx, folder, plan.transaction.new_file_paths());

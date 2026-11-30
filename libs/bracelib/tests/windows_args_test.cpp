@@ -60,9 +60,13 @@ TEST(JoinWindowsCommandLine, QuotesEachArgumentAndJoinsWithSpaces) {
     const std::vector<std::string> arguments{
         R"(C:\Program Files\CMake\bin\cmake.exe)", "-E", "echo", "two words", "", R"(back\)"};
 
+    // Outside EXPECT_EQ: MSVC misreads a raw string holding quotes inside a macro argument.
+    const std::string expected =
+        R"("C:\Program Files\CMake\bin\cmake.exe" -E echo "two words" "" back\)";
+
     const std::string line = brace::join_windows_command_line(arguments);
 
-    EXPECT_EQ(line, R"("C:\Program Files\CMake\bin\cmake.exe" -E echo "two words" "" back\)");
+    EXPECT_EQ(line, expected);
 }
 
 // Splits a command line the way the MSVCRT startup code (2008 and later) does, so the tests can

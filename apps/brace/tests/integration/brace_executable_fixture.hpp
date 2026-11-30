@@ -33,10 +33,11 @@ protected:
     [[nodiscard]] CapturedOutput run_brace(const std::vector<std::string>& args,
                                            const std::filesystem::path& cwd,
                                            const EnvironmentOverrides& env = {});
-    // A program on PATH, started in `cwd`.
+    // A program on PATH, started in `cwd`, without the variables named in `unset_env`.
     [[nodiscard]] CapturedOutput run(std::string_view program, const std::vector<std::string>& args,
                                      const std::filesystem::path& cwd,
-                                     const EnvironmentOverrides& env = {});
+                                     const EnvironmentOverrides& env = {},
+                                     const std::vector<std::string>& unset_env = {});
     // `cmake --preset <preset>` in the workspace, with GoogleTest taken from brace's own build so
     // nothing is downloaded. brace commands run afterwards find this cache and do not configure.
     [[nodiscard]] CapturedOutput configure(const std::filesystem::path& root,

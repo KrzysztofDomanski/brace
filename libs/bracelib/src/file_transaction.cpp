@@ -14,14 +14,12 @@ namespace brace {
 namespace {
 
 std::string joined_paths(const std::vector<std::filesystem::path>& paths) {
-    std::string joined;
+    std::vector<std::string> shown;
+    shown.reserve(paths.size());
     for (const std::filesystem::path& path : paths) {
-        if (!joined.empty()) {
-            joined += ", ";
-        }
-        joined += generic_utf8_from_path(path);
+        shown.push_back(generic_utf8_from_path(path));
     }
-    return joined;
+    return comma_separated(shown);
 }
 
 // Runs one undo step and says whether it worked. A failed step must not stop the rollback, so

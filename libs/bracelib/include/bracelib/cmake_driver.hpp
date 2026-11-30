@@ -94,6 +94,16 @@ multi_config_configuration(const std::filesystem::path& build_dir);
 [[nodiscard]] int run_tests(Context& ctx, const Workspace& workspace, std::string_view preset,
                             const TestSelection& selection);
 
+// How many tests `selection` picks, from the "Total Tests: N" line of `ctest --preset ... -N`.
+// Of `selection.extra` it passes only the options that choose tests (-C, -L, -LE, -R, -E, -I,
+// -U and their long forms, with the value as the next argument or after `=`), so report files
+// such as --output-junit are not written again. A test preset's outputJUnitFile and
+// outputLogFile still apply to the listing, so those files end up describing it.
+// Nothing when ctest fails or prints no such line, as in a dry run.
+[[nodiscard]] std::optional<int> count_selected_tests(Context& ctx, const Workspace& workspace,
+                                                      std::string_view preset,
+                                                      const TestSelection& selection);
+
 // The executable the target built: <build>/bin/<target>, then <build>/bin/<configuration>/
 // <target>, each also with `.exe`. Nothing when none of them is a regular file.
 [[nodiscard]] std::optional<std::filesystem::path>

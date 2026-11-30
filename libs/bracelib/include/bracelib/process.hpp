@@ -18,7 +18,13 @@ struct Command {
     std::vector<std::string> args;
     std::filesystem::path working_dir;                    // empty: inherit
     std::vector<std::pair<std::string, std::string>> env; // set or override for the child only
+    std::vector<std::string> unset_env; // removed from the child's environment before `env` applies
 };
+
+// A command that inherits brace's environment unchanged. Callers that set or clear variables
+// fill `env` and `unset_env` afterwards.
+[[nodiscard]] Command make_command(std::string program, std::vector<std::string> args,
+                                   std::filesystem::path working_dir = {});
 
 // What a captured child wrote to stdout and stderr, merged in the order it wrote them.
 struct CapturedOutput {

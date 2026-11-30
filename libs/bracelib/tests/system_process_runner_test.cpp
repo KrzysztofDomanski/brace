@@ -231,6 +231,29 @@ TEST_F(SystemProcessRunnerTest, AnOverrideReplacesTheInheritedVariable) {
     EXPECT_EQ(lines_setting(captured.output, "PATH"), std::vector<std::string>{"PATH=replaced"});
 }
 
+TEST_F(SystemProcessRunnerTest, RemovesAnUnsetVariableFromTheChildOnly) {
+    ASSERT_TRUE(env_.get("PATH").has_value());
+    brace::Command command = make_command("cmake", {"-E", "environment"});
+    command.unset_env = {"PATH"};
+
+    const brace::CapturedOutput captured = runner_.capture(command);
+
+    EXPECT_EQ(captured.exit_code, 0);
+    EXPECT_TRUE(lines_setting(captured.output, "PATH").empty()) << captured.output;
+    EXPECT_TRUE(env_.get("PATH").has_value());
+}
+
+TEST_F(SystemProcessRunnerTest, AnOverrideWinsOverAnUnsetOfTheSameVariable) {
+    brace::Command command = make_command("cmake", {"-E", "environment"});
+    command.unset_env = {"BRACE_TEST_VARIABLE"};
+    command.env = {{"BRACE_TEST_VARIABLE", "kept"}};
+
+    const brace::CapturedOutput captured = runner_.capture(command);
+
+    EXPECT_EQ(lines_setting(captured.output, "BRACE_TEST_VARIABLE"),
+              std::vector<std::string>{"BRACE_TEST_VARIABLE=kept"});
+}
+
 TEST_F(SystemProcessRunnerTest, ThrowsWhenTheProgramIsNotFound) {
     EXPECT_THROW(runner_.run(make_command("brace-no-such-program", {})), brace::Error);
 }
@@ -463,6 +486,18 @@ TEST_F(SystemProcessRunnerTest, AnOverrideInDifferentCaseReplacesTheVariableOnWi
     const brace::CapturedOutput captured = runner_.capture(command);
 
     EXPECT_EQ(lines_setting(captured.output, "PATH"), std::vector<std::string>{"pAtH=replaced"});
+}
+
+TEST_F(SystemProcessRunnerTest, AnUnsetInDifferentCaseRemovesTheVariableOnWindows) {
+    if (!is_windows_host()) {
+        GTEST_SKIP() << "only Windows matches variable names without regard to case";
+    }
+    brace::Command command = make_command("cmake", {"-E", "environment"});
+    command.unset_env = {"pAtH"};
+
+    const brace::CapturedOutput captured = runner_.capture(command);
+
+    EXPECT_TRUE(lines_setting(captured.output, "PATH").empty()) << captured.output;
 }
 
 TEST_F(SystemProcessRunnerTest, TheLastOverrideOfAVariableWins) {

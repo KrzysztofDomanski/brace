@@ -18,7 +18,7 @@ brace --version
 
 The other archives are `brace-0.1.0-Darwin-arm64.tar.gz` and `brace-0.1.0-Windows-AMD64.zip`; on Windows, unzip it and add its `bin` folder to `PATH` in the system settings. Each release also has a `SHA256SUMS` file; with GNU coreutils, `sha256sum -c --ignore-missing SHA256SUMS` in the download folder checks the archives you downloaded.
 
-The Linux binary links libstdc++ statically but needs glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40 or later). The Windows binary links the C runtime statically. The archives also hold bracelib's headers and static library; you only need `bin/`.
+The Linux binary links libstdc++ statically but needs glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40 or later). The Windows binary links the C runtime statically. Each archive holds `bin/brace` (`bin/brace.exe` on Windows) and this README in `share/doc/brace/`.
 
 ### From source
 
@@ -182,7 +182,7 @@ brace new tool --path ~/src/tool --test-framework gtest
 | `--no-ci` | Leave out `.github/workflows/ci.yml` |
 | `--path <dir>` | Folder to create (default `./<name>`) |
 
-The folder must not exist or must be empty. If writing fails part way, the folder is removed.
+The folder must not exist or must be empty. If writing fails part way, the folder is removed. `new` refuses a folder inside the `apps/`, `libs/` or `build/` folder of another workspace, and `init` refuses any folder inside another workspace. For this check a parent `brace.toml` counts as a workspace when it has a `[workspace]` line, so an unrelated `brace.toml` that does not parse does not get in the way. A parent `brace.toml` that cannot be opened, for example for lack of permission, stops `new` and `init` with an error.
 
 ### brace init
 
@@ -200,7 +200,7 @@ mkdir math
 brace init --path math --name mathkit --static
 ```
 
-Options: the kind flags, `--std`, `--test-framework`, `--vcs`, `--no-ci` as for `new`, plus `--name <name>` and `--path <dir>`. It refuses a folder that already has `CMakeLists.txt`, `CMakePresets.json`, `brace.toml`, `apps/`, `libs/` or files under `cmake/`. Other files, such as a README or LICENSE, are kept. If `.git` exists, no new repository is made. On failure only the files brace created are removed.
+Options: the kind flags, `--std`, `--test-framework`, `--vcs`, `--no-ci` as for `new`, plus `--name <name>` and `--path <dir>`. It refuses a folder that already has `CMakeLists.txt`, `CMakePresets.json`, `brace.toml`, `apps/`, `libs/`, or one of the helper files brace writes to `cmake/` (such as `cmake/Sanitizers.cmake`). Other files, such as a README, a LICENSE or your own files in `cmake/`, are kept. If `.git` exists, no new repository is made. On failure only the files brace created are removed.
 
 ### brace add
 
@@ -255,7 +255,7 @@ brace run --profile asan -p server
 |---|---|
 | profile flags | Choose the preset |
 | `-p`, `--member <name>` | The app to run. Optional when the workspace has one app; with several, brace lists them and exits 2 |
-| `--example <name>` | Run `examples/<name>.cpp` of a library member (`-p` optional when there is one library) |
+| `--example <name>` | Run `examples/<name>.cpp` of a library member (`-p` optional when there is one library). When the example fails to build and the member's `CMakeLists.txt` does not add it with `brace_add_example`, brace also warns and lists the examples that file adds. Examples added from a subfolder or with a plain `add_executable` named `<member>_example_<name>` run too |
 
 ### brace test
 
@@ -275,7 +275,7 @@ brace test --profile asan --member core
 | profile flags | Choose the preset |
 | `--sanitize address\|undefined\|thread\|memory` | `address` and `undefined` use the `asan` preset (one combined build), `thread` uses `tsan`, `memory` uses `msan` |
 | `-p`, `--member <name>` | Build and run only that member's tests (`ctest -L ^<name>$`) |
-| `FILTER` | Only tests whose name matches this regular expression (`ctest -R`) |
+| `FILTER` | Only tests whose name matches this regular expression (`ctest -R`). ctest exits 0 when nothing matches, so after the run brace counts the matching tests with `ctest -N` and warns if there are none, suggesting `brace test -- -N` (with `-p`, `brace test -p <name> -- -N`) to list the names. That count passes on only the ctest arguments that choose tests, so files such as `--output-junit` still hold the results of the real run. A test preset that sets `outputJUnitFile` or `outputLogFile` applies to the count as well, so those files end up describing the count; pass `--output-junit` and `--output-log` after `--` instead |
 
 Under a sanitizer preset brace sets `ASAN_OPTIONS` and `UBSAN_OPTIONS` for the tests; see [Environment variables](#environment-variables).
 
@@ -430,6 +430,8 @@ To add a member by hand, copy an existing one, rename its targets, add its `add_
 
 brace never changes a sanitizer variable you have already set.
 
+The git commands of `new` and `init` run without git's repository variables (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` and the others `git rev-parse --local-env-vars` lists). git sets some of these when it runs a hook, so brace started from another repository's hook still creates the repository in the new workspace.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -446,10 +448,7 @@ Errors are one line starting with `error:`, and say what to do next where brace 
 - No `brace remove`, no renaming members, no `brace package` (run `cpack --preset dist` instead), and GoogleTest is the only test framework.
 - brace cannot adopt a CMake project it did not create.
 - Workspace discovery walks up from the current folder and trusts the first `brace.toml` with a `[workspace]` table, even one another user placed in a parent folder (git had the same issue before 2.35.2).
-- `brace new` and `brace init` fail when a parent folder has a malformed `brace.toml`, even an unrelated one.
-- The git commands of `new` and `init` inherit `GIT_DIR`, `GIT_WORK_TREE` and similar variables, so running brace from a git hook can commit into the hook's repository.
 - `brace clean`, `brace fmt` and `brace lint` check each file's type before using it. A local process that replaces a file with a link between that check and the use can still make brace follow the link, and `clang-format -i` writes through hard links.
-- `brace run --example <name>` with an unknown example reports the build tool's "unknown target" error rather than listing the examples, and `brace test FILTER` that matches no tests passes without a warning.
 
 ## Working on brace
 

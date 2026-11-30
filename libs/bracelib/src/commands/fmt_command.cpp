@@ -34,10 +34,8 @@ std::string first_line(std::string_view text) {
 // True when clang-format would change the file; throws Error when it could not check it.
 bool needs_formatting(Context& ctx, const Workspace& workspace, const std::string& program,
                       const std::filesystem::path& file) {
-    const Command check{.program = program,
-                        .args = {"--dry-run", "--Werror", file_arguments({file}).front()},
-                        .working_dir = workspace.root,
-                        .env = {}};
+    const Command check = make_command(
+        program, {"--dry-run", "--Werror", file_arguments({file}).front()}, workspace.root);
     ctx.console().command(check);
     const CapturedOutput result = ctx.runner().capture(check);
     if (result.exit_code == 0) {
@@ -73,8 +71,7 @@ int check_formatting(Context& ctx, const Workspace& workspace, const std::string
 
 int format_files(Context& ctx, const Workspace& workspace, const std::string& program,
                  const std::vector<std::filesystem::path>& files) {
-    const Command format{
-        .program = program, .args = {"-i"}, .working_dir = workspace.root, .env = {}};
+    const Command format = make_command(program, {"-i"}, workspace.root);
     const int exit_code = run_in_batches(ctx, format, file_arguments(files));
     if (exit_code == 0 && !ctx.dry_run()) {
         ctx.console().status("Formatted", std::to_string(files.size()) + " files");

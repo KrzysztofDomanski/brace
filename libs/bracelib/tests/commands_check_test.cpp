@@ -6,9 +6,12 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -70,6 +73,22 @@ public:
         return lines;
     }
 
+    // The ctest command recorded for `preset`. Fails the test when there is none.
+    [[nodiscard]] Command ctest_for(std::string_view preset) const {
+        const std::vector<Command>& commands = fixture.harness.runner.commands();
+        const auto found = std::ranges::find_if(commands, [&](const Command& command) {
+            const auto preset_option = std::ranges::find(command.args, "--preset");
+            return command.program == "ctest" && preset_option != command.args.end() &&
+                   std::next(preset_option) != command.args.end() &&
+                   *std::next(preset_option) == preset;
+        });
+        if (found == commands.end()) {
+            ADD_FAILURE() << "no ctest command for preset " << preset;
+            return {};
+        }
+        return *found;
+    }
+
     WorkspaceFixture fixture;
 };
 
@@ -97,10 +116,10 @@ TEST(CheckCommand, RunsTheAsanStepWithSanitizerOptionsAndValgrindUnderMemcheck) 
 
     (void)test.check();
 
-    const std::vector<Command>& commands = test.fixture.harness.runner.commands();
-    EXPECT_EQ(commands.at(1).env.size(), 2U);
-    EXPECT_EQ(commands.at(5).args.at(2), "-T");
-    EXPECT_EQ(commands.at(5).args.at(3), "memcheck");
+    EXPECT_EQ(test.ctest_for("asan").env.size(), 2U);
+    const Command memcheck = test.ctest_for("dev");
+    EXPECT_NE(std::ranges::search(memcheck.args, Lines{"-T", "memcheck"}).begin(),
+              memcheck.args.end());
 }
 
 TEST(CheckCommand, SkipsWhatTheHostCannotRunWithTheReason) {
@@ -206,10 +225,9 @@ TEST(CheckCommand, TheAsanStepGetsTheLinuxSanitizerOptions) {
 
     (void)test.check();
 
-    const std::vector<Command>& commands = test.fixture.harness.runner.commands();
-    ASSERT_GE(commands.size(), 2U);
-    EXPECT_EQ(display_command(commands.at(1)), "ctest --preset asan");
-    EXPECT_EQ(commands.at(1).env,
+    const Command asan_tests = test.ctest_for("asan");
+    EXPECT_EQ(display_command(asan_tests), "ctest --preset asan");
+    EXPECT_EQ(asan_tests.env,
               (std::vector<std::pair<std::string, std::string>>{
                   {"ASAN_OPTIONS", "halt_on_error=1:print_stacktrace=1:detect_leaks=1"},
                   {"UBSAN_OPTIONS", "halt_on_error=1:print_stacktrace=1"}}));

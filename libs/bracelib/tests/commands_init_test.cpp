@@ -128,6 +128,37 @@ TEST(InitCommand, RefusesToKeepAnExistingCMakeHelper) {
     EXPECT_EQ(snapshot_tree(fixture.folder), before);
 }
 
+TEST(InitCommand, NamesTheExistingCMakeHelperFromTheCurrentFolder) {
+    InitFixture fixture;
+    write_file(fixture.folder / "cmake" / "Coverage.cmake", "# mine\n");
+    Context ctx = fixture.harness.context(fixture.harness.temp.path());
+    InitRequest request;
+    request.path = "demo";
+
+    try {
+        (void)run_init(ctx, request);
+        FAIL() << "an existing CMake helper was accepted";
+    } catch (const Error& error) {
+        EXPECT_EQ(std::string(error.what()),
+                  "demo/cmake/Coverage.cmake already exists and `brace init` writes its own "
+                  "CMake helpers to cmake/; move it away first");
+    }
+}
+
+TEST(InitCommand, NamesKeptFilesFromTheCurrentFolder) {
+    InitFixture fixture;
+    Context ctx = fixture.harness.context(fixture.harness.temp.path());
+    InitRequest request;
+    request.path = "demo";
+    request.vcs = Vcs::none;
+
+    (void)run_init(ctx, request);
+
+    EXPECT_NE(fixture.harness.console.err().find("Kept demo/README.md (it already exists)\n"),
+              std::string::npos)
+        << fixture.harness.console.err();
+}
+
 TEST(InitCommand, RejectsAFolderNameThatIsNotAValidName) {
     CommandHarness harness;
     const fs::path folder = harness.temp.path() / "my project";
@@ -252,6 +283,29 @@ TEST(InitCommand, RefusesAFolderInsideAnotherWorkspace) {
     }
 
     EXPECT_EQ(snapshot_tree(fixture.folder), before);
+}
+
+TEST(InitCommand, IgnoresAnUnrelatedBraceTomlAboveThatDoesNotParse) {
+    InitFixture fixture;
+    write_file(fixture.harness.temp.path() / "brace.toml", "[package\n");
+    Context ctx = fixture.harness.context(fixture.folder);
+    InitRequest request;
+    request.vcs = Vcs::none;
+
+    const int exit_code = run_init(ctx, request);
+
+    EXPECT_EQ(exit_code, 0);
+    EXPECT_TRUE(fs::is_regular_file(fixture.folder / "brace.toml"));
+}
+
+TEST(InitCommand, RefusesAFolderBelowABrokenWorkspaceManifest) {
+    InitFixture fixture;
+    write_file(fixture.harness.temp.path() / "brace.toml", "[workspace]\nname = \"broken\n");
+    Context ctx = fixture.harness.context(fixture.folder);
+
+    EXPECT_THROW((void)run_init(ctx, InitRequest{}), Error);
+
+    EXPECT_FALSE(fs::exists(fixture.folder / "brace.toml"));
 }
 
 TEST(InitCommand, RefusesAnEmptyMemberFolderOfAnotherWorkspace) {

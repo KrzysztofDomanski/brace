@@ -6,7 +6,6 @@
 
 #include <gtest/gtest.h>
 
-#include <array>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -53,19 +52,22 @@ EnvironmentOverrides isolated_git_environment(const fs::path& empty_config) {
 }
 
 // git exports these to hooks, so a run started from a hook (or a shell that sets them) would
-// point the scenario's git commands at the outer repository. Command::env cannot unset them.
-constexpr std::array repository_variables{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
-                                          "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR"};
-
-std::optional<std::string> inherited_repository_variable() {
-    const brace::SystemEnvironment env;
-    for (const char* name : repository_variables) {
-        if (env.get(name)) {
-            return name;
-        }
-    }
-    return std::nullopt;
-}
+// point the scenario's own git commands at the outer repository unless they are cleared.
+const std::vector<std::string> repository_variables{"GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                                                    "GIT_CONFIG",
+                                                    "GIT_CONFIG_PARAMETERS",
+                                                    "GIT_CONFIG_COUNT",
+                                                    "GIT_OBJECT_DIRECTORY",
+                                                    "GIT_DIR",
+                                                    "GIT_WORK_TREE",
+                                                    "GIT_IMPLICIT_WORK_TREE",
+                                                    "GIT_GRAFT_FILE",
+                                                    "GIT_INDEX_FILE",
+                                                    "GIT_NO_REPLACE_OBJECTS",
+                                                    "GIT_REPLACE_REF_BASE",
+                                                    "GIT_PREFIX",
+                                                    "GIT_SHALLOW_FILE",
+                                                    "GIT_COMMON_DIR"};
 
 TEST_F(BraceExecutable, NewAppBuildsRunsAndPassesItsTests) {
     ASSERT_TRUE(succeeded(run_brace({"new", "demo", "--vcs", "none"}, scratch())));
@@ -257,24 +259,33 @@ TEST_F(BraceExecutable, NewWithGitMakesOneCommitAndLeavesACleanTree) {
     if (!has_tool("git")) {
         GTEST_SKIP() << "git not found on PATH";
     }
-    if (const std::optional<std::string> variable = inherited_repository_variable()) {
-        GTEST_SKIP() << *variable
-                     << " is set, so git would act on another repository; run without it";
-    }
     const fs::path git_config = scratch() / "empty.gitconfig";
     write_file(git_config, "");
     const EnvironmentOverrides git_env = isolated_git_environment(git_config);
+    // As if brace ran from another repository's hook: its git calls must ignore these.
+    const fs::path other_repository = scratch() / "other-repository";
+    EnvironmentOverrides hook_env = git_env;
+    hook_env.emplace_back("GIT_DIR", brace::utf8_from_path(other_repository / ".git"));
+    hook_env.emplace_back("GIT_WORK_TREE", brace::utf8_from_path(other_repository));
+    hook_env.emplace_back("GIT_INDEX_FILE", brace::utf8_from_path(other_repository / "index"));
+    // git stops with "unable to parse command-line config" on either of these unless brace clears
+    // them, as it must for the `git -c` settings of an outer git command.
+    hook_env.emplace_back("GIT_CONFIG_PARAMETERS", "not-a-config-parameter");
+    hook_env.emplace_back("GIT_CONFIG_COUNT", "not-a-count");
 
-    ASSERT_TRUE(succeeded(run_brace({"new", "gitdemo"}, scratch(), git_env)));
+    ASSERT_TRUE(succeeded(run_brace({"new", "gitdemo"}, scratch(), hook_env)));
     const fs::path root = scratch() / "gitdemo";
 
-    const CapturedOutput commits = run("git", {"rev-list", "--count", "HEAD"}, root, git_env);
-    const CapturedOutput status = run("git", {"status", "--porcelain"}, root, git_env);
+    const CapturedOutput commits =
+        run("git", {"rev-list", "--count", "HEAD"}, root, git_env, repository_variables);
+    const CapturedOutput status =
+        run("git", {"status", "--porcelain"}, root, git_env, repository_variables);
 
     EXPECT_TRUE(succeeded(commits));
     EXPECT_EQ(first_line(commits.output), "1") << commits.output;
     EXPECT_TRUE(succeeded(status));
     EXPECT_EQ(status.output, "");
+    EXPECT_FALSE(fs::exists(other_repository));
 }
 
 // Design section 22 lists one host where the asan preset cannot build: Clang on Windows for an

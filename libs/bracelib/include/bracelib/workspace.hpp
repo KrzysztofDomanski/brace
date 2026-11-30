@@ -27,6 +27,14 @@ struct Workspace {
 [[nodiscard]] std::optional<std::filesystem::path>
 find_workspace_root(const std::filesystem::path& start);
 
+// Like find_workspace_root, but only looks for a `[workspace]` header line, so a brace.toml that
+// does not parse is passed over instead of stopping the walk. Links, other non-regular files and
+// files over 1 MiB are passed over too. `brace new` and `brace init` use it to avoid creating a
+// workspace inside another one without being blocked by an unrelated broken file. A brace.toml
+// that cannot be opened or read throws Error, which stops `new` and `init`.
+[[nodiscard]] std::optional<std::filesystem::path>
+find_declared_workspace_root(const std::filesystem::path& start);
+
 // Reads the root brace.toml and each member's brace.toml (name and kind). `name` and `members`
 // are required; `std` defaults to 20 and [profile] `default` to "dev". Member paths must be
 // relative, use `/`, contain no `.` or `..`, have no folder name ending in `.` or a space, and
@@ -72,5 +80,14 @@ struct RunTarget {
 [[nodiscard]] RunTarget select_run_target(const Workspace& workspace,
                                           const std::optional<std::string>& member,
                                           const std::optional<std::string>& example);
+
+// For a failed build of `library`'s example `example`: a line saying that the library's
+// CMakeLists.txt adds no example by that name, listing the ones it adds. Nothing when the file
+// adds it, is not a regular file of at most 1 MiB, or has brace_add_example() calls that cannot be
+// read without CMake. Examples added from a subfolder or with a plain add_executable() are not
+// visible here, which is why brace says this only after the build has failed.
+[[nodiscard]] std::optional<std::string> undeclared_example_note(const Workspace& workspace,
+                                                                 const Member& library,
+                                                                 std::string_view example);
 
 } // namespace brace

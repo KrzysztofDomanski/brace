@@ -30,6 +30,7 @@ namespace brace {
 [[nodiscard]] bool is_empty_folder(const std::filesystem::path& folder);
 
 // The root of the workspace that `folder` lies inside, not counting `folder` itself, or nothing.
+// A broken brace.toml above `folder` counts only when it has a `[workspace]` header line.
 [[nodiscard]] std::optional<std::filesystem::path>
 enclosing_workspace_root(const std::filesystem::path& folder);
 

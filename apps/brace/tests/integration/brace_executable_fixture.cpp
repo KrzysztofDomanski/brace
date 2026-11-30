@@ -60,12 +60,14 @@ CapturedOutput BraceExecutable::run_brace(const std::vector<std::string>& args,
 
 CapturedOutput BraceExecutable::run(std::string_view program, const std::vector<std::string>& args,
                                     const std::filesystem::path& cwd,
-                                    const EnvironmentOverrides& env) {
+                                    const EnvironmentOverrides& env,
+                                    const std::vector<std::string>& unset_env) {
     Command command;
     command.program = std::string(program);
     command.args = args;
     command.working_dir = cwd;
     command.env = env;
+    command.unset_env = unset_env;
     return runner_.capture(command);
 }
 

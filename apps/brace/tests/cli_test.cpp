@@ -489,8 +489,16 @@ TEST(CliParse, AnEmptyValueInEqualsFormIsAUsageError) {
     const Parsed parsed = parse({"clean", "--profile="});
 
     EXPECT_EQ(parsed.outcome.exit_code, 2);
-    EXPECT_TRUE(is_single_error_line(parsed.err)) << parsed.err;
-    EXPECT_NE(parsed.err.find("--profile"), std::string::npos) << parsed.err;
+    EXPECT_EQ(parsed.err,
+              "error: --profile: the value is empty; give a value or leave the option out; "
+              "run `brace clean --help` to see the options\n");
+}
+
+TEST(CliParse, AnUnknownOptionInEqualsFormKeepsTheUnknownOptionMessage) {
+    const Parsed parsed = parse({"clean", "--bogus="});
+
+    EXPECT_EQ(parsed.outcome.exit_code, 2);
+    EXPECT_EQ(parsed.err.find("the value is empty"), std::string::npos) << parsed.err;
 }
 
 TEST(CliParse, CheckSplitsTheOnlyList) {

@@ -82,7 +82,7 @@ TEST(ValidateName, ExplainsWhyMainIsRejected) {
 
 TEST(ValidateName, SaysADeviceNameIsReservedOnWindows) {
     EXPECT_EQ(validation_message("aux"),
-              "member name `aux` is a reserved device name on Windows; choose another name");
+              "member name `aux` is a name Windows keeps for a device; choose another name");
 }
 
 // Windows reserves these in any case, and COM0 and LPT0 as well as 1 to 9.
@@ -229,7 +229,7 @@ TEST(ValidateName, AcceptsDeviceNamesWithMoreCharacters) {
 
 TEST(ValidateName, SaysADeviceNameIsReservedInTheCaseTyped) {
     EXPECT_EQ(validation_message("LPT1"),
-              "member name `LPT1` is a reserved device name on Windows; choose another name");
+              "member name `LPT1` is a name Windows keeps for a device; choose another name");
 }
 
 TEST(ValidateName, EchoesAnInvalidNameOfExactlyTheLimitInFull) {

@@ -69,8 +69,8 @@ constexpr auto reserved_targets = std::to_array<std::string_view>({
     "zero_check",
 });
 
-// Windows maps these names to devices in every folder and with any case, in lower case here.
-// `COM` and `LPT` also take a digit or a superscript 1, 2 or 3.
+// Windows maps these names to devices in every folder and in any case; they are listed in lower
+// case. `COM` and `LPT` also take a digit or a superscript 1, 2 or 3.
 constexpr auto windows_device_names =
     std::to_array<std::string_view>({"aux", "con", "nul", "prn", "conin$", "conout$"});
 constexpr auto numbered_device_prefixes = std::to_array<std::string_view>({"com", "lpt"});
@@ -201,7 +201,7 @@ void validate_name(std::string_view name, std::string_view what) {
                          "choose another name");
     }
     if (is_windows_device_name(name)) {
-        throw UsageError(subject + " is a reserved device name on Windows; choose another name");
+        throw UsageError(subject + " is a name Windows keeps for a device; choose another name");
     }
 }
 

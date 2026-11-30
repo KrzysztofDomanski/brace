@@ -8,3 +8,6 @@ compile_commands.json
 .idea/
 *.swp
 .DS_Store
+
+# Forge run state (local only)
+.forge/

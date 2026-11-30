@@ -64,11 +64,9 @@ int run_lint(Context& ctx, const LintRequest& request) {
         ctx.console().info("no .c, .cc, .cpp or .cxx files to lint");
         return 0;
     }
-    Command tidy{
-        .program = program,
-        .args = {"-p", generic_utf8_from_path(build_dir.lexically_relative(workspace.root))},
-        .working_dir = workspace.root,
-        .env = {}};
+    Command tidy = make_command(
+        program, {"-p", generic_utf8_from_path(build_dir.lexically_relative(workspace.root))},
+        workspace.root);
     if (request.fix) {
         tidy.args.emplace_back("--fix");
     }

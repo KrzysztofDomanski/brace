@@ -592,4 +592,26 @@ TEST(TomlReader, RecordsTheLineOfAValueFarDownTheFile) {
     EXPECT_EQ(document.find("", "name")->first_line, 70001U);
 }
 
+TEST(DeclaresTable, FindsTheHeaderInTextThatDoesNotParse) {
+    const std::string_view text = "name = \"unterminated\n[workspace]\nmembers = [\n";
+
+    EXPECT_TRUE(brace::declares_table(text, "workspace"));
+}
+
+TEST(DeclaresTable, AcceptsSpacesQuotesACommentAndCrlf) {
+    EXPECT_TRUE(brace::declares_table("\t[ workspace ]  # root\r\n", "workspace"));
+    EXPECT_TRUE(brace::declares_table("[\"workspace\"]\n", "workspace"));
+    EXPECT_TRUE(brace::declares_table("['workspace']", "workspace"));
+    EXPECT_TRUE(brace::declares_table("\xEF\xBB\xBF[workspace]\n", "workspace"));
+}
+
+TEST(DeclaresTable, IgnoresOtherTablesAndLinesThatOnlyMentionIt) {
+    EXPECT_FALSE(brace::declares_table("[package]\nname = \"workspace\"\n", "workspace"));
+    EXPECT_FALSE(brace::declares_table("[workspace.extra]\n", "workspace"));
+    EXPECT_FALSE(brace::declares_table("[[workspace]]\n", "workspace"));
+    EXPECT_FALSE(brace::declares_table("# [workspace]\n", "workspace"));
+    EXPECT_FALSE(brace::declares_table("[workspace] name = \"x\"\n", "workspace"));
+    EXPECT_FALSE(brace::declares_table("[\"workspace']\n", "workspace"));
+}
+
 } // namespace

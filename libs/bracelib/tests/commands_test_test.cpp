@@ -8,6 +8,8 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <string>
 #include <utility>
 #include <vector>
@@ -69,8 +71,148 @@ TEST(TestCommand, FilterAndExtraArgumentsGoToCtest) {
 
     (void)test(fixture, request);
 
-    EXPECT_EQ(ctest_run(fixture).args, (Lines{"--preset", "release", "-R", "Greet.*", "--repeat",
-                                              "until-fail:3", "-j", "2"}));
+    EXPECT_EQ(
+        fixture.harness.runner.commands().at(1).args,
+        (Lines{"--preset", "release", "-R", "Greet.*", "--repeat", "until-fail:3", "-j", "2"}));
+}
+
+TEST(TestCommand, WarnsWhenTheFilterMatchesNoTests) {
+    WorkspaceFixture fixture;
+    fixture.configured("dev");
+    fixture.harness.runner.script_output("ctest", "Test project /w/build/dev\n\nTotal Tests: 0\n");
+    TestRequest request;
+    request.filter = "Nothing.*";
+
+    const int code = test(fixture, request);
+
+    EXPECT_EQ(code, 0);
+    EXPECT_EQ(fixture.shown_commands(),
+              (Lines{"cmake --build --preset dev", "ctest --preset dev -R Nothing.*",
+                     "ctest --preset dev -R Nothing.* -N"}));
+    EXPECT_NE(fixture.harness.console.err().find(
+                  "warning: no test name matches `Nothing.*`, so no tests ran; list the names "
+                  "with `brace test -- -N`\n"),
+              std::string::npos)
+        << fixture.harness.console.err();
+}
+
+TEST(TestCommand, DoesNotWarnWhenTheFilterMatchesTests) {
+    WorkspaceFixture fixture;
+    fixture.configured("dev");
+    fixture.harness.runner.script_output("ctest", "  Test #1: demo.Greet.SaysHello\n\n"
+                                                  "Total Tests: 1\n");
+    TestRequest request;
+    request.filter = "Greet.*";
+
+    (void)test(fixture, request);
+
+    EXPECT_EQ(fixture.harness.console.err().find("warning:"), std::string::npos)
+        << fixture.harness.console.err();
+}
+
+// ctest writes the JUnit file even with -N, so a second run carrying the user's
+// `--output-junit` replaces the real report with one that lists no tests.
+TEST(TestCommand, CountingTheFilteredTestsLeavesTheUsersReportFilesAlone) {
+    WorkspaceFixture fixture;
+    fixture.configured("dev");
+    fixture.harness.runner.script_output("ctest", "Test project /w/build/dev\n\nTotal Tests: 2\n");
+    TestRequest request;
+    request.filter = "Greet.*";
+    request.ctest_args = {"--output-junit", "report.xml", "--output-log", "ctest.log"};
+
+    (void)test(fixture, request);
+
+    const std::vector<brace::Command>& commands = fixture.harness.runner.commands();
+    ASSERT_GE(commands.size(), 2U);
+    EXPECT_EQ(commands.at(1).args, (Lines{"--preset", "dev", "-R", "Greet.*", "--output-junit",
+                                          "report.xml", "--output-log", "ctest.log"}));
+    for (std::size_t index = 2; index < commands.size(); ++index) {
+        const Lines& args = commands.at(index).args;
+        EXPECT_EQ(std::find(args.begin(), args.end(), "--output-junit"), args.end())
+            << brace::display_command(commands.at(index));
+        EXPECT_EQ(std::find(args.begin(), args.end(), "--output-log"), args.end())
+            << brace::display_command(commands.at(index));
+    }
+}
+
+TEST(TestCommand, CountingTheFilteredTestsKeepsTheArgumentsThatChooseTests) {
+    WorkspaceFixture fixture;
+    fixture.configured("dev");
+    fixture.harness.runner.script_output("ctest", "Test project /w/build/dev\n\nTotal Tests: 2\n");
+    TestRequest request;
+    request.filter = "Greet.*";
+    request.ctest_args = {"-j",  "4",     "-E", "Slow", "--output-on-failure",
+                          "-LE", "flaky", "-U", "-O",   "ctest.log"};
+
+    (void)test(fixture, request);
+
+    EXPECT_EQ(
+        fixture.harness.runner.commands().back().args,
+        (Lines{"--preset", "dev", "-R", "Greet.*", "-E", "Slow", "-LE", "flaky", "-U", "-N"}));
+}
+
+TEST(TestCommand, CountingTheFilteredTestsKeepsSelectingOptionsWrittenWithAnEqualsSign) {
+    WorkspaceFixture fixture;
+    fixture.configured("dev");
+    fixture.harness.runner.script_output("ctest", "Test project /w/build/dev\n\nTotal Tests: 2\n");
+    TestRequest request;
+    request.filter = "Greet.*";
+    request.ctest_args = {"--exclude-regex=Slow", "-LE=flaky", "--output-junit=report.xml",
+                          "--union"};
+
+    (void)test(fixture, request);
+
+    EXPECT_EQ(fixture.harness.runner.commands().back().args,
+              (Lines{"--preset", "dev", "-R", "Greet.*", "--exclude-regex=Slow", "-LE=flaky",
+                     "--union", "-N"}));
+}
+
+TEST(TestCommand, CountingTheFilteredTestsDropsOptionsThatOnlyStartLikeASelectingOne) {
+    WorkspaceFixture fixture;
+    fixture.configured("dev");
+    fixture.harness.runner.script_output("ctest", "Test project /w/build/dev\n\nTotal Tests: 2\n");
+    TestRequest request;
+    request.filter = "Greet.*";
+    request.ctest_args = {"-R=Fast",  "--tests-regexp=x",  "-Rx", "-Lx=y", "-O=ctest.log",
+                          "-C=Debug", "--label-regex=core"};
+
+    (void)test(fixture, request);
+
+    EXPECT_EQ(fixture.harness.runner.commands().back().args,
+              (Lines{"--preset", "dev", "-R", "Greet.*", "-R=Fast", "-C=Debug",
+                     "--label-regex=core", "-N"}));
+}
+
+TEST(TestCommand, WarningForAMemberSaysNoTestOfThatMemberMatches) {
+    WorkspaceFixture fixture;
+    fixture.add("core", MemberKind::static_library);
+    fixture.configured("dev");
+    fixture.harness.runner.script_output("ctest", "Test project /w/build/dev\n\nTotal Tests: 0\n");
+    TestRequest request;
+    request.member = "core";
+    request.filter = "Greet";
+
+    (void)test(fixture, request);
+
+    EXPECT_NE(fixture.harness.console.err().find(
+                  "warning: no test of `core` matches `Greet`, so no tests ran; list the names "
+                  "with `brace test -p core -- -N`\n"),
+              std::string::npos)
+        << fixture.harness.console.err();
+}
+
+TEST(TestCommand, DoesNotCountTestsAfterAFailedRun) {
+    WorkspaceFixture fixture;
+    fixture.configured("dev");
+    fixture.harness.runner.script_exit_code("ctest", 8);
+    TestRequest request;
+    request.filter = "Greet.*";
+
+    const int code = test(fixture, request);
+
+    EXPECT_EQ(code, 8);
+    EXPECT_EQ(fixture.shown_commands(),
+              (Lines{"cmake --build --preset dev", "ctest --preset dev -R Greet.*"}));
 }
 
 TEST(TestCommand, PassesTheConfigurationToMultiConfigGenerators) {

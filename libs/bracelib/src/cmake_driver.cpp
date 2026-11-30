@@ -8,8 +8,10 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstddef>
 #include <filesystem>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -37,6 +39,13 @@ constexpr std::string_view xcode_project_extension = ".xcodeproj";
 constexpr std::size_t max_quoted_value_length = 64;
 constexpr std::string_view generators_heading = "Generators";
 constexpr std::string_view default_generator_marker = "* ";
+constexpr std::string_view total_tests_label = "Total Tests:";
+// ctest options that narrow the tests it runs. The first list takes a value, either as the next
+// argument or joined with `=` (`--tests-regex=Greet`).
+constexpr std::array<std::string_view, 12> selecting_options{
+    "-C", "--build-config", "-L", "--label-regex",   "-LE", "--label-exclude",
+    "-R", "--tests-regex",  "-E", "--exclude-regex", "-I",  "--tests-information"};
+constexpr std::array<std::string_view, 2> selecting_flags{"-U", "--union"};
 constexpr std::string_view windows_fallback_generator = "Visual Studio 17 2022";
 constexpr std::string_view posix_fallback_generator = "Unix Makefiles";
 
@@ -196,8 +205,7 @@ GeneratorOverride choose_generator(Context& ctx) {
     if (ctx.tools().find("ninja")) {
         return {};
     }
-    const Command help{
-        .program = std::string(cmake_program), .args = {"--help"}, .working_dir = {}, .env = {}};
+    const Command help = make_command(std::string(cmake_program), {"--help"});
     ctx.console().command(help);
     const CapturedOutput output = ctx.runner().capture(help);
     std::optional<std::string> generator;
@@ -209,6 +217,57 @@ GeneratorOverride choose_generator(Context& ctx) {
         generator.reset();
     }
     return {.generator = generator.value_or(fallback_generator(ctx.host()))};
+}
+
+// The ctest command for `selection`, with -C added for a multi-config build folder.
+Command ctest_for_build(const Context& ctx, const Workspace& workspace, std::string_view preset,
+                        const TestSelection& selection) {
+    (void)require_tool(ctx.tools(), ctest_program, cmake_install_hint);
+    TestSelection chosen = selection;
+    if (!chosen.configuration) {
+        chosen.configuration = multi_config_configuration(preset_build_dir(workspace, preset));
+    }
+    return ctest_command(workspace, preset, chosen);
+}
+
+bool is_selecting_option_with_value(std::string_view argument) {
+    return std::ranges::any_of(selecting_options, [argument](std::string_view option) {
+        return argument.starts_with(option) && argument.substr(option.size()).starts_with('=');
+    });
+}
+
+// The arguments in `extra` that choose which tests run, each with its value. ctest writes the
+// files that options such as --output-junit and --output-log name even under -N, so a listing
+// that repeated them would replace the real run's report with an empty one.
+std::vector<std::string> selecting_arguments(const std::vector<std::string>& extra) {
+    std::vector<std::string> kept;
+    for (auto argument = extra.begin(); argument != extra.end(); ++argument) {
+        if (std::ranges::find(selecting_flags, *argument) != selecting_flags.end() ||
+            is_selecting_option_with_value(*argument)) {
+            kept.push_back(*argument);
+        } else if (std::ranges::find(selecting_options, *argument) != selecting_options.end() &&
+                   std::next(argument) != extra.end()) {
+            kept.push_back(*argument);
+            kept.push_back(*++argument);
+        }
+    }
+    return kept;
+}
+
+// N from the "Total Tests: N" line that `ctest -N` ends with.
+std::optional<int> total_tests(std::string_view output) {
+    const std::size_t label = output.rfind(total_tests_label);
+    if (label == std::string_view::npos) {
+        return std::nullopt;
+    }
+    std::string_view rest = output.substr(label + total_tests_label.size());
+    rest.remove_prefix(std::min(rest.find_first_not_of(' '), rest.size()));
+    int count = 0;
+    const auto [end, error] = std::from_chars(rest.data(), rest.data() + rest.size(), count);
+    if (error != std::errc() || end == rest.data()) {
+        return std::nullopt;
+    }
+    return count;
 }
 
 } // namespace
@@ -239,10 +298,8 @@ std::string fallback_generator(const HostInfo& host) {
 
 Command configure_command(const Workspace& workspace, std::string_view preset,
                           const GeneratorOverride& generator) {
-    Command command{.program = std::string(cmake_program),
-                    .args = {"--preset", std::string(preset)},
-                    .working_dir = workspace.root,
-                    .env = {}};
+    Command command =
+        make_command(std::string(cmake_program), {"--preset", std::string(preset)}, workspace.root);
     if (generator.generator) {
         command.args.emplace_back("-G");
         command.args.push_back(*generator.generator);
@@ -252,10 +309,8 @@ Command configure_command(const Workspace& workspace, std::string_view preset,
 
 Command build_command(const Workspace& workspace, std::string_view preset,
                       const BuildOptions& options) {
-    Command command{.program = std::string(cmake_program),
-                    .args = {"--build", "--preset", std::string(preset)},
-                    .working_dir = workspace.root,
-                    .env = {}};
+    Command command = make_command(std::string(cmake_program),
+                                   {"--build", "--preset", std::string(preset)}, workspace.root);
     if (options.configuration) {
         command.args.emplace_back("--config");
         command.args.push_back(*options.configuration);
@@ -276,10 +331,9 @@ Command build_command(const Workspace& workspace, std::string_view preset,
 
 Command ctest_command(const Workspace& workspace, std::string_view preset,
                       const TestSelection& selection) {
-    Command command{.program = std::string(ctest_program),
-                    .args = {"--preset", std::string(preset)},
-                    .working_dir = workspace.root,
-                    .env = selection.env};
+    Command command =
+        make_command(std::string(ctest_program), {"--preset", std::string(preset)}, workspace.root);
+    command.env = selection.env;
     if (selection.configuration) {
         command.args.emplace_back("-C");
         command.args.push_back(*selection.configuration);
@@ -374,14 +428,23 @@ int build_preset(Context& ctx, const Workspace& workspace, std::string_view pres
 
 int run_tests(Context& ctx, const Workspace& workspace, std::string_view preset,
               const TestSelection& selection) {
-    (void)require_tool(ctx.tools(), ctest_program, cmake_install_hint);
-    TestSelection chosen = selection;
-    if (!chosen.configuration) {
-        chosen.configuration = multi_config_configuration(preset_build_dir(workspace, preset));
-    }
-    const Command ctest = ctest_command(workspace, preset, chosen);
+    const Command ctest = ctest_for_build(ctx, workspace, preset, selection);
     ctx.console().command(ctest);
     return ctx.runner().run(ctest);
+}
+
+std::optional<int> count_selected_tests(Context& ctx, const Workspace& workspace,
+                                        std::string_view preset, const TestSelection& selection) {
+    TestSelection listed_selection = selection;
+    listed_selection.extra = selecting_arguments(selection.extra);
+    Command listing = ctest_for_build(ctx, workspace, preset, listed_selection);
+    listing.args.emplace_back("-N");
+    ctx.console().command(listing);
+    const CapturedOutput listed = ctx.runner().capture(listing);
+    if (listed.exit_code != 0) {
+        return std::nullopt;
+    }
+    return total_tests(listed.output);
 }
 
 std::optional<std::filesystem::path> find_built_executable(const std::filesystem::path& build_dir,

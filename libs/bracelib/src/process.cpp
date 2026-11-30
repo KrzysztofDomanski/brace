@@ -69,6 +69,15 @@ void require_working_directory(const Command& command) {
 
 } // namespace
 
+Command make_command(std::string program, std::vector<std::string> args,
+                     std::filesystem::path working_dir) {
+    return Command{.program = std::move(program),
+                   .args = std::move(args),
+                   .working_dir = std::move(working_dir),
+                   .env = {},
+                   .unset_env = {}};
+}
+
 std::string display_command(const Command& command) {
     std::string line = display_argument(command.program);
     for (const std::string& argument : command.args) {
@@ -96,6 +105,9 @@ void validate_command(const Command& command) {
     }
     for (const auto& [name, value] : command.env) {
         validate_environment_override(name, value);
+    }
+    for (const std::string& name : command.unset_env) {
+        validate_environment_override(name, "");
     }
 }
 

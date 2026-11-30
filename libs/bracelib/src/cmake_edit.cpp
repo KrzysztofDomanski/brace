@@ -13,6 +13,7 @@ namespace {
 
 constexpr std::string_view whitespace = " \t\r\n";
 constexpr std::string_view add_subdirectory_command = "add_subdirectory";
+constexpr std::string_view add_example_command = "brace_add_example";
 
 // The lines of `text`, each with its line ending.
 std::vector<std::string_view> split_lines(std::string_view text) {
@@ -96,6 +97,27 @@ std::string cmake_argument(std::string_view path) {
         quoted += c;
     }
     return quoted + "\"";
+}
+
+bool is_plain_word(std::string_view word) noexcept {
+    return !word.empty() && std::ranges::all_of(word, is_plain_argument_char);
+}
+
+// The first two arguments of a call whose text after `(` is `rest`, or fewer when the line ends
+// or the call closes first.
+std::vector<std::string_view> first_two_arguments(std::string_view rest) {
+    rest = rest.substr(0, rest.find_first_of(")#"));
+    std::vector<std::string_view> arguments;
+    while (arguments.size() < 2) {
+        rest = trim(rest);
+        if (rest.empty()) {
+            break;
+        }
+        const std::size_t end = rest.find_first_of(whitespace);
+        arguments.push_back(rest.substr(0, end));
+        rest = end == std::string_view::npos ? std::string_view() : rest.substr(end);
+    }
+    return arguments;
 }
 
 std::string quoted_line(std::string_view line) {
@@ -205,6 +227,32 @@ std::string add_member_to_block(std::string_view cmake_text, const BlockEntry& e
         edited += lines.at(i);
     }
     return edited;
+}
+
+std::optional<std::vector<std::string>> declared_examples(std::string_view cmake_text,
+                                                          std::string_view member) {
+    std::vector<std::string> examples;
+    for (const std::string_view line : split_lines(cmake_text)) {
+        std::string_view rest = trim(line);
+        if (!starts_with_command(rest, add_example_command)) {
+            continue;
+        }
+        rest = trim(rest.substr(add_example_command.size()));
+        if (rest.empty()) {
+            return std::nullopt; // the `(` is on a later line
+        }
+        if (!rest.starts_with('(')) {
+            continue; // a longer command name, such as brace_add_examples
+        }
+        const std::vector<std::string_view> arguments = first_two_arguments(rest.substr(1));
+        if (arguments.size() < 2 || !std::ranges::all_of(arguments, is_plain_word)) {
+            return std::nullopt;
+        }
+        if (arguments.front() == member) {
+            examples.emplace_back(arguments.back());
+        }
+    }
+    return examples;
 }
 
 } // namespace brace

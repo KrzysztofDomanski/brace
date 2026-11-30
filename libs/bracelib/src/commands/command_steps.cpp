@@ -64,7 +64,7 @@ std::optional<std::filesystem::path> enclosing_workspace_root(const std::filesys
     if (!folder.has_relative_path()) {
         return std::nullopt;
     }
-    return find_workspace_root(folder.parent_path());
+    return find_declared_workspace_root(folder.parent_path());
 }
 
 void write_or_show_plan(Context& ctx, FileTransaction& transaction,

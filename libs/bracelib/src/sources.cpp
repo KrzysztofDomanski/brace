@@ -1,9 +1,7 @@
 #include "bracelib/sources.hpp"
 
-#include "bracelib/errors.hpp"
-#include "bracelib/names.hpp"
+#include "bracelib/file_tree.hpp"
 #include "bracelib/presets.hpp"
-#include "bracelib/safe_remove.hpp"
 #include "bracelib/utf8.hpp"
 
 #include <algorithm>
@@ -18,25 +16,6 @@
 namespace brace {
 
 namespace {
-
-// Win32 drops a trailing dot or space from a name and opens a device for names such as `nul`,
-// so on Windows such an entry would reach a different file than the one listed.
-constexpr bool names_rewritten_by_windows = std::filesystem::path::preferred_separator == '\\';
-
-bool is_name_windows_rewrites(const std::filesystem::path& entry) {
-    if (!names_rewritten_by_windows) {
-        return false;
-    }
-    const std::string name = utf8_from_path(entry.filename());
-    return name.ends_with('.') || name.ends_with(' ') || is_windows_device_name(name);
-}
-
-// symlink_status reports symbolic links and Windows junctions as their own types, so `directory`
-// and `regular` here are only real folders and files.
-std::filesystem::file_type type_without_following(const std::filesystem::path& path) {
-    std::error_code error;
-    return std::filesystem::symlink_status(path, error).type();
-}
 
 bool has_source_extension(const std::filesystem::path& file) {
     const std::string extension = utf8_from_path(file.extension());
@@ -86,7 +65,8 @@ private:
     // inside the root, such as `libs` linked to `build/_deps`, and fmt -i or lint --fix would then
     // rewrite fetched dependencies.
     [[nodiscard]] bool is_source_location(const std::filesystem::path& folder) const {
-        if (type_without_following(folder) != std::filesystem::file_type::directory) {
+        if (type_without_following(folder, workspace_->root) !=
+            std::filesystem::file_type::directory) {
             return false;
         }
         const std::filesystem::path resolved = resolved_or_itself(folder);
@@ -95,35 +75,18 @@ private:
     }
 
     void collect_folder(const std::filesystem::path& folder) {
-        for (const std::filesystem::path& entry : entries_of(folder)) {
-            if (is_name_windows_rewrites(entry)) {
+        for (const std::filesystem::path& entry : entries_of(folder, workspace_->root)) {
+            // On Windows such an entry would reach a different file than the one listed.
+            if (is_name_windows_rewrites(utf8_from_path(entry.filename()))) {
                 continue;
             }
-            const std::filesystem::file_type type = type_without_following(entry);
+            const std::filesystem::file_type type = type_without_following(entry, workspace_->root);
             if (type == std::filesystem::file_type::directory) {
                 collect_folder(entry);
             } else if (type == std::filesystem::file_type::regular && has_source_extension(entry)) {
                 files_.push_back(entry);
             }
         }
-    }
-
-    [[nodiscard]] std::vector<std::filesystem::path>
-    entries_of(const std::filesystem::path& folder) const {
-        std::vector<std::filesystem::path> entries;
-        std::error_code error;
-        std::filesystem::directory_iterator iterator(folder, error);
-        const std::filesystem::directory_iterator end;
-        while (!error && iterator != end) {
-            entries.push_back(iterator->path());
-            iterator.increment(error);
-        }
-        if (error) {
-            throw Error("could not list " +
-                        generic_utf8_from_path(folder.lexically_relative(workspace_->root)) + ": " +
-                        describe_system_error(error));
-        }
-        return entries;
     }
 
     const Workspace* workspace_;

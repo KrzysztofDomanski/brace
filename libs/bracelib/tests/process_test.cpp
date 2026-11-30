@@ -13,11 +13,16 @@ namespace {
 
 using namespace std::string_literals;
 
-brace::Command make_command(std::string program, std::vector<std::string> args) {
-    brace::Command command;
-    command.program = std::move(program);
-    command.args = std::move(args);
-    return command;
+using brace::make_command;
+
+TEST(MakeCommand, InheritsTheEnvironmentUnchanged) {
+    const brace::Command command = make_command("ctest", {"--preset", "dev"}, "/w");
+
+    EXPECT_EQ(command.program, "ctest");
+    EXPECT_EQ(command.args, (std::vector<std::string>{"--preset", "dev"}));
+    EXPECT_EQ(command.working_dir, std::filesystem::path("/w"));
+    EXPECT_TRUE(command.env.empty());
+    EXPECT_TRUE(command.unset_env.empty());
 }
 
 TEST(DisplayCommand, JoinsProgramAndArgumentsWithSpaces) {
@@ -62,8 +67,10 @@ TEST(DisplayCommand, QuotesEmptyArguments) {
 
 TEST(DisplayCommand, EscapesQuotesInsideArguments) {
     const brace::Command command = make_command("app", {R"(say "hi")"});
+    // Outside EXPECT_EQ: MSVC misreads a raw string holding quotes inside a macro argument.
+    const std::string expected = R"(app "say \"hi\"")";
 
-    EXPECT_EQ(brace::display_command(command), R"(app "say \"hi\"")");
+    EXPECT_EQ(brace::display_command(command), expected);
 }
 
 TEST(DisplayCommand, LeavesBackslashesAlone) {
@@ -238,6 +245,15 @@ TEST(RecordingProcessRunner, CaptureRejectsACommandARealRunnerWouldReject) {
 
     EXPECT_THROW(static_cast<void>(runner.capture(command)), brace::Error);
     EXPECT_TRUE(runner.commands().empty());
+}
+
+TEST(ValidateCommand, RejectsAnUnsetNameTheOperatingSystemCannotCarry) {
+    for (const std::string& name : {std::string(), std::string("A=B")}) {
+        brace::Command command = make_command("cmake", {});
+        command.unset_env = {name};
+
+        EXPECT_THROW(brace::validate_command(command), brace::Error) << name;
+    }
 }
 
 TEST(RecordingProcessRunner, KeepsArgumentsWithShellCharactersAsSeparateArguments) {

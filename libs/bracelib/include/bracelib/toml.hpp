@@ -74,4 +74,9 @@ private:
 // strings, duplicate keys or tables, and text that is not UTF-8.
 [[nodiscard]] TomlDocument parse_toml(std::string_view text, const std::filesystem::path& file);
 
+// True when a line of `text` is the header `[<table>]`, with optional spaces inside the brackets,
+// quotes around the name and a trailing comment. Nothing else is read, so this answers for text
+// that parse_toml rejects.
+[[nodiscard]] bool declares_table(std::string_view text, std::string_view table) noexcept;
+
 } // namespace brace

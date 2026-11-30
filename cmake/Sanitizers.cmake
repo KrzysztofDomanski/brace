@@ -30,12 +30,12 @@ function(_brace_check_sanitizer_support)
         _brace_sanitizer_fail("UndefinedBehaviorSanitizer is not available with MSVC. "
                               "Use address, or address,undefined with clang-cl or Clang.")
     endif()
-    # Without ASan, clang++ links the UBSan runtime against the release CRT,
-    # which clashes with a Debug build's debug CRT at link time.
+    # Without ASan, clang++ on Windows leaves the UBSan runtime to lld-link, which
+    # picks Visual Studio's copy or LLVM's static-CRT one; neither links here.
     if(BRACE_SANITIZER STREQUAL "undefined" AND WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang"
-       AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "GNU" AND CMAKE_BUILD_TYPE STREQUAL "Debug")
-        _brace_sanitizer_fail("UndefinedBehaviorSanitizer alone does not link in a Debug build "
-                              "with clang++ on Windows. Use address,undefined, or a non-Debug build.")
+       AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
+        _brace_sanitizer_fail("UndefinedBehaviorSanitizer alone does not link with clang++ on "
+                              "Windows. Use address,undefined, or configure with clang-cl.")
     endif()
     if(BRACE_SANITIZER STREQUAL "memory" AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
         _brace_sanitizer_fail("MemorySanitizer needs Clang. "

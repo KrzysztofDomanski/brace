@@ -1,3 +1,6 @@
+# The release archive packages only this component (see cmake/Packaging.cmake).
+set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME brace)
+
 brace_add_app(brace
     MAIN
         src/main.cpp

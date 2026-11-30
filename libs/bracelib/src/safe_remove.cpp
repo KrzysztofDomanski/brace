@@ -1,6 +1,7 @@
 #include "bracelib/safe_remove.hpp"
 
 #include "bracelib/errors.hpp"
+#include "bracelib/file_tree.hpp"
 #include "bracelib/names.hpp"
 #include "bracelib/presets.hpp"
 #include "bracelib/utf8.hpp"
@@ -17,25 +18,8 @@ namespace brace {
 
 namespace {
 
-// Win32 drops a trailing dot or space from the last name in a path it is given, and opens a
-// device for names such as `NUL`; MSVC's std::filesystem hands it such paths on Windows.
-constexpr bool names_rewritten_by_windows = std::filesystem::path::preferred_separator == '\\';
-
 std::string shown_from_root(const Workspace& workspace, const std::filesystem::path& path) {
     return generic_utf8_from_path(path.lexically_relative(workspace.root));
-}
-
-// Links are not followed. symlink_status reports symbolic links and Windows junctions as their
-// own types, so only a real folder is `directory` here.
-std::filesystem::file_type type_without_following(const Workspace& workspace,
-                                                  const std::filesystem::path& path) {
-    std::error_code error;
-    const std::filesystem::file_type type = std::filesystem::symlink_status(path, error).type();
-    if (error && type != std::filesystem::file_type::not_found) {
-        throw Error("could not inspect " + shown_from_root(workspace, path) + ": " +
-                    describe_system_error(error));
-    }
-    return type;
 }
 
 std::filesystem::path resolved(const Workspace& workspace, const std::filesystem::path& path) {
@@ -49,7 +33,7 @@ std::filesystem::path resolved(const Workspace& workspace, const std::filesystem
 }
 
 void refuse_unsafe_build_folder(const Workspace& workspace, const std::filesystem::path& build) {
-    const std::filesystem::file_type type = type_without_following(workspace, build);
+    const std::filesystem::file_type type = type_without_following(build, workspace.root);
     if (type == std::filesystem::file_type::not_found ||
         type == std::filesystem::file_type::directory) {
         return;
@@ -60,7 +44,7 @@ void refuse_unsafe_build_folder(const Workspace& workspace, const std::filesyste
 }
 
 void refuse_linked_build_folder(const Workspace& workspace, const std::filesystem::path& folder) {
-    const std::filesystem::file_type type = type_without_following(workspace, folder);
+    const std::filesystem::file_type type = type_without_following(folder, workspace.root);
     if (type == std::filesystem::file_type::not_found ||
         type == std::filesystem::file_type::directory) {
         return;
@@ -68,10 +52,6 @@ void refuse_linked_build_folder(const Workspace& workspace, const std::filesyste
     throw Error(shown_from_root(workspace, folder) +
                 " is a link, a junction or a file, not a folder; brace writes and deletes only "
                 "inside real build folders, so remove it and run the command again");
-}
-
-bool ends_in_dot_or_space(std::string_view name) noexcept {
-    return name.ends_with('.') || name.ends_with(' ');
 }
 
 constexpr std::string_view delete_by_hand_hint =
@@ -107,23 +87,6 @@ void refuse_device_preset(std::string_view preset) {
     }
 }
 
-std::vector<std::filesystem::path> entries_of(const Workspace& workspace,
-                                              const std::filesystem::path& folder) {
-    std::vector<std::filesystem::path> entries;
-    std::error_code error;
-    std::filesystem::directory_iterator iterator(folder, error);
-    const std::filesystem::directory_iterator end;
-    while (!error && iterator != end) {
-        entries.push_back(iterator->path());
-        iterator.increment(error);
-    }
-    if (error) {
-        throw Error("could not list " + shown_from_root(workspace, folder) + ": " +
-                    describe_system_error(error));
-    }
-    return entries;
-}
-
 struct Removal {
     std::filesystem::path path;
     bool is_folder = false;
@@ -134,9 +97,10 @@ struct Removal {
 std::vector<Removal> removals_below(const Workspace& workspace,
                                     const std::filesystem::path& folder) {
     std::vector<Removal> removals;
-    for (const std::filesystem::path& entry : entries_of(workspace, folder)) {
+    for (const std::filesystem::path& entry : entries_of(folder, workspace.root)) {
         refuse_name_windows_rewrites(workspace, entry);
-        if (type_without_following(workspace, entry) != std::filesystem::file_type::directory) {
+        if (type_without_following(entry, workspace.root) !=
+            std::filesystem::file_type::directory) {
             removals.push_back({.path = entry, .is_folder = false});
             continue;
         }
@@ -149,14 +113,6 @@ std::vector<Removal> removals_below(const Workspace& workspace,
 }
 
 } // namespace
-
-bool is_strictly_inside(const std::filesystem::path& path, const std::filesystem::path& folder) {
-    const std::filesystem::path relative = path.lexically_relative(folder);
-    if (relative.empty() || relative == ".") {
-        return false;
-    }
-    return *relative.begin() != "..";
-}
 
 std::filesystem::path clean_target(const Workspace& workspace,
                                    const std::optional<std::string>& preset) {
@@ -194,7 +150,7 @@ std::filesystem::path real_build_folder(const Workspace& workspace, std::string_
 
 void remove_files_with_extension(FileWriter& files, const Workspace& workspace,
                                  const std::filesystem::path& folder, std::string_view extension) {
-    if (type_without_following(workspace, folder) != std::filesystem::file_type::directory) {
+    if (type_without_following(folder, workspace.root) != std::filesystem::file_type::directory) {
         return;
     }
     for (const Removal& removal : removals_below(workspace, folder)) {
@@ -207,7 +163,7 @@ void remove_files_with_extension(FileWriter& files, const Workspace& workspace,
 void remove_tree(FileWriter& files, const Workspace& workspace,
                  const std::filesystem::path& folder) {
     refuse_name_windows_rewrites(workspace, folder);
-    const std::filesystem::file_type type = type_without_following(workspace, folder);
+    const std::filesystem::file_type type = type_without_following(folder, workspace.root);
     if (type == std::filesystem::file_type::not_found) {
         return;
     }

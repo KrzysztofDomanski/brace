@@ -56,6 +56,26 @@ TEST(InitRepository, StagesExactlyTheGivenFilesAndCommits) {
     }
 }
 
+// The names `git rev-parse --local-env-vars` prints (git 2.44).
+TEST(InitRepository, EveryStepClearsTheVariablesThatPointGitAtAnotherRepository) {
+    CommandHarness harness;
+    Context ctx = harness.context();
+
+    init_repository(ctx, harness.temp.path(), {"brace.toml"});
+
+    ASSERT_EQ(harness.runner.commands().size(), 3U);
+    for (const Command& command : harness.runner.commands()) {
+        EXPECT_EQ(command.unset_env,
+                  (std::vector<std::string>{
+                      "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS",
+                      "GIT_CONFIG_COUNT", "GIT_OBJECT_DIRECTORY", "GIT_DIR", "GIT_WORK_TREE",
+                      "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE", "GIT_INDEX_FILE",
+                      "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX",
+                      "GIT_SHALLOW_FILE", "GIT_COMMON_DIR"}))
+            << display_command(command);
+    }
+}
+
 TEST(InitRepository, SplitsALongFileListOverSeveralAddCalls) {
     CommandHarness harness;
     Context ctx = harness.context();

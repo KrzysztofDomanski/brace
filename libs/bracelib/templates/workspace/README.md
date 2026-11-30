@@ -13,6 +13,7 @@ brace test -p <name>          # only one member's tests
 brace test --sanitize address # tests under AddressSanitizer and UndefinedBehaviorSanitizer
 brace add core --static       # new static library in libs/core
 brace add server --dep core   # new app in apps/server that links core
+brace clean                   # delete build/ (--profile <preset> for one preset)
 ```
 
 ## Without brace

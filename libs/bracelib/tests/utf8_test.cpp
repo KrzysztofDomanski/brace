@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -130,7 +131,7 @@ TEST(Utf8Path, RoundTripsALongNonAsciiName) {
 
 TEST(Utf8FromPath, ReportsANameThatIsNotUnicodeOnlyAsError) {
     // An unpaired UTF-16 surrogate: Windows file names can hold one, UTF-8 cannot.
-    if (sizeof(wchar_t) != 2) {
+    if constexpr (sizeof(wchar_t) != 2) {
         GTEST_SKIP() << "only UTF-16 paths (Windows) can hold an unpaired surrogate";
     }
     const std::filesystem::path path{std::wstring{L'a', static_cast<wchar_t>(0xD800)}};
@@ -236,6 +237,15 @@ TEST(ShortenUtf8, KeepsAFourByteCharacterOnlyWhenItFits) {
 
     EXPECT_EQ(brace::shorten_utf8(text, 7), "\xf0\x9f\x98\x80...");
     EXPECT_EQ(brace::shorten_utf8(text, 3), "...");
+}
+
+TEST(CommaSeparated, JoinsTheItemsWithACommaAndASpace) {
+    EXPECT_EQ(brace::comma_separated({"core", "server", "cli"}), "core, server, cli");
+}
+
+TEST(CommaSeparated, GivesOneItemAloneAndNoItemsAsEmptyText) {
+    EXPECT_EQ(brace::comma_separated({"core"}), "core");
+    EXPECT_EQ(brace::comma_separated({}), "");
 }
 
 TEST(LowerAscii, LowersOnlyAsciiLetters) {

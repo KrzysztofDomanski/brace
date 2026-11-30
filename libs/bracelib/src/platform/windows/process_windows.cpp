@@ -64,15 +64,22 @@ std::vector<std::wstring> current_environment() {
     return entries;
 }
 
+void remove_variable(std::vector<std::wstring>& entries, std::wstring_view name) {
+    std::erase_if(entries, [&](const std::wstring& entry) {
+        return same_variable_name(variable_name(entry), name);
+    });
+}
+
 // The environment block CreateProcessW takes: NAME=value strings, each ending in NUL, sorted
 // without regard to case as Windows requires, and a final NUL.
-std::wstring environment_block(const std::vector<std::pair<std::string, std::string>>& overrides) {
+std::wstring environment_block(const Command& command) {
     std::vector<std::wstring> entries = current_environment();
-    for (const auto& [name, value] : overrides) {
+    for (const std::string& name : command.unset_env) {
+        remove_variable(entries, wide_from_utf8(name, "an environment variable name"));
+    }
+    for (const auto& [name, value] : command.env) {
         const std::wstring wide_name = wide_from_utf8(name, "an environment variable name");
-        std::erase_if(entries, [&](const std::wstring& entry) {
-            return same_variable_name(variable_name(entry), wide_name);
-        });
+        remove_variable(entries, wide_name);
         entries.push_back(wide_name + L'=' +
                           wide_from_utf8(value, "environment variable `" + name + "`"));
     }
@@ -181,8 +188,9 @@ std::vector<HANDLE> handles_to_inherit(const ChildStreams& streams) {
 UniqueHandle start_process(const std::filesystem::path& program, const Command& command,
                            const ChildStreams& streams) {
     std::wstring line = command_line(program, command);
-    std::wstring environment =
-        command.env.empty() ? std::wstring() : environment_block(command.env);
+    std::wstring environment = command.env.empty() && command.unset_env.empty()
+                                   ? std::wstring()
+                                   : environment_block(command);
     const std::wstring working_dir =
         command.working_dir.empty() ? std::wstring() : command.working_dir.wstring();
 
