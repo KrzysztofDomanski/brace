@@ -9,8 +9,11 @@
 #include <array>
 #include <cstdint>
 #include <fstream>
+#include <optional>
 #include <set>
+#include <string>
 #include <system_error>
+#include <utility>
 
 namespace brace {
 
@@ -31,29 +34,38 @@ constexpr std::size_t manifest_chunk_bytes = std::size_t{16} * 1024;
                 "; check that it exists and is readable");
 }
 
-// `file` is where the manifest is on disk; `shown_as` is how error messages name it.
-std::string read_manifest_text(const std::filesystem::path& file,
-                               const std::filesystem::path& shown_as) {
+// The whole file, or nothing when it is larger than max_manifest_bytes. Reading in chunks stops
+// at the cap even when the reported size is wrong or the file grows.
+std::optional<std::string> read_capped(const std::filesystem::path& file) {
     std::ifstream stream(file, std::ios::binary);
     if (!stream) {
         throw_unreadable(file);
     }
-    // Reading in chunks stops at the cap even when the reported size is wrong or the file grows.
     std::string text;
     std::array<char, manifest_chunk_bytes> chunk{};
     while (stream) {
         stream.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
         text.append(chunk.data(), static_cast<std::size_t>(stream.gcount()));
         if (text.size() > max_manifest_bytes) {
-            throw ManifestError({.file = shown_as},
-                                "the file is larger than 1 MiB, far more than a brace.toml "
-                                "needs; check that it is the right file");
+            return std::nullopt;
         }
     }
     if (stream.bad()) {
         throw_unreadable(file);
     }
     return text;
+}
+
+// `file` is where the manifest is on disk; `shown_as` is how error messages name it.
+std::string read_manifest_text(const std::filesystem::path& file,
+                               const std::filesystem::path& shown_as) {
+    std::optional<std::string> text = read_capped(file);
+    if (!text) {
+        throw ManifestError({.file = shown_as},
+                            "the file is larger than 1 MiB, far more than a brace.toml "
+                            "needs; check that it is the right file");
+    }
+    return std::move(*text);
 }
 
 bool is_existing_file(const std::filesystem::path& file) {
@@ -157,20 +169,10 @@ bool resolves_inside(const std::filesystem::path& outer, const std::filesystem::
 
 std::filesystem::path member_path(const std::filesystem::path& root, std::string_view entry,
                                   const SourceLocation& location) {
-    if (!is_safe_member_path(entry)) {
-        throw ManifestError(location, "member path " + in_backticks(entry) +
-                                          " must be a relative path such as `libs/core`: "
-                                          "folder names joined by single `/`, with no `.`, "
-                                          "`..`, `\\` or `:`, and no name ending in `.` or a "
-                                          "space");
+    if (const std::optional<std::string> problem = member_path_problem(root, entry)) {
+        throw ManifestError(location, *problem);
     }
-    std::filesystem::path path = path_from_utf8(entry);
-    if (!resolves_inside(root, root / path)) {
-        throw ManifestError(location, "member path " + in_backticks(entry) +
-                                          " leads outside the workspace through a link; "
-                                          "move the member inside the workspace");
-    }
-    return path;
+    return path_from_utf8(entry);
 }
 
 Member load_member(const std::filesystem::path& root, std::string_view entry,
@@ -260,6 +262,42 @@ std::string member_names(const Workspace& workspace) {
 
 } // namespace
 
+std::optional<std::string> member_path_problem(const std::filesystem::path& root,
+                                               std::string_view entry) {
+    if (!is_safe_member_path(entry)) {
+        return "member path " + in_backticks(entry) +
+               " must be a relative path such as `libs/core`: folder names joined by single "
+               "`/`, with no `.`, `..`, `\\` or `:`, and no name ending in `.` or a space";
+    }
+    if (!resolves_inside(root, root / path_from_utf8(entry))) {
+        return "member path " + in_backticks(entry) +
+               " leads outside the workspace through a link; move the member inside the "
+               "workspace";
+    }
+    return std::nullopt;
+}
+
+std::string read_root_file(const std::filesystem::path& root, std::string_view name) {
+    const std::filesystem::path file = root / name;
+    std::error_code error;
+    const std::filesystem::file_type type = std::filesystem::symlink_status(file, error).type();
+    if (type == std::filesystem::file_type::symlink) {
+        throw Error(std::string(name) +
+                    " in the workspace root is a symbolic link; replace it with a regular file");
+    }
+    if (type != std::filesystem::file_type::regular) {
+        throw Error(std::string(name) +
+                    " in the workspace root is missing or not a regular file; restore it from "
+                    "version control");
+    }
+    std::optional<std::string> text = read_capped(file);
+    if (!text) {
+        throw Error(std::string(name) +
+                    " in the workspace root is larger than 1 MiB; check that it is the right file");
+    }
+    return std::move(*text);
+}
+
 std::optional<std::filesystem::path> find_workspace_root(const std::filesystem::path& start) {
     std::filesystem::path folder = normalized_absolute(start);
     while (true) {
@@ -297,7 +335,8 @@ Workspace load_workspace(const std::filesystem::path& root) {
 Workspace require_workspace(const std::filesystem::path& cwd) {
     const std::optional<std::filesystem::path> root = find_workspace_root(cwd);
     if (!root) {
-        throw Error("not inside a brace workspace (no brace.toml with [workspace] found)");
+        throw Error("not inside a brace workspace (no brace.toml with [workspace] in this folder "
+                    "or above it); run `brace new <name>` or `brace init` first");
     }
     return load_workspace(*root);
 }

@@ -125,4 +125,18 @@ TEST(ParseKind, CutsAHugeNonAsciiKindAtACharacterBoundary) {
     }
 }
 
+TEST(DefaultMemberPath, PutsAppsUnderApps) {
+    EXPECT_EQ(brace::default_member_path("my-app", brace::MemberKind::app).generic_string(),
+              "apps/my-app");
+}
+
+TEST(DefaultMemberPath, PutsLibrariesUnderLibs) {
+    EXPECT_EQ(
+        brace::default_member_path("core", brace::MemberKind::static_library).generic_string(),
+        "libs/core");
+    EXPECT_EQ(
+        brace::default_member_path("plug", brace::MemberKind::shared_library).generic_string(),
+        "libs/plug");
+}
+
 } // namespace

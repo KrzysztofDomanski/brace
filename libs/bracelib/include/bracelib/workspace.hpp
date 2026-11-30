@@ -36,9 +36,22 @@ find_workspace_root(const std::filesystem::path& start);
 // "brace.toml:4: libs/core/brace.toml not found; create it, or remove `libs/core` from members".
 [[nodiscard]] Workspace load_workspace(const std::filesystem::path& root);
 
-// find_workspace_root, then load_workspace. Throws Error "not inside a brace workspace (no
-// brace.toml with [workspace] found)" when there is no root above `cwd`.
+// find_workspace_root, then load_workspace. Throws Error "not inside a brace workspace ..." with
+// the commands that create one when there is no root at or above `cwd`.
 [[nodiscard]] Workspace require_workspace(const std::filesystem::path& cwd);
+
+// Why `entry` cannot be a member folder of the workspace at `root`, or nothing when it can. These
+// are the rules load_workspace applies to the members array: relative, `/`-separated, no `.` or
+// `..`, no folder name ending in `.` or a space, and inside the root once links are followed.
+// `brace add --path` checks the same rules before it writes anything.
+[[nodiscard]] std::optional<std::string> member_path_problem(const std::filesystem::path& root,
+                                                             std::string_view entry);
+
+// The text of `name` (brace.toml or CMakeLists.txt) in the workspace root, for `brace add` to
+// edit. Like every brace.toml read, it refuses a symbolic link, anything that is not a regular
+// file and a file over 1 MiB, so a hostile checkout cannot make brace read a device or a huge
+// file. Throws Error.
+[[nodiscard]] std::string read_root_file(const std::filesystem::path& root, std::string_view name);
 
 // Throws UsageError "no member named `x`. Members: a, b".
 [[nodiscard]] const Member& find_member(const Workspace& workspace, std::string_view name);

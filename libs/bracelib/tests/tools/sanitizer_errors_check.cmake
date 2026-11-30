@@ -11,6 +11,8 @@ foreach(required WRITE_WORKSPACE WORK_DIR GENERATOR CXX_COMPILER CXX_COMPILER_ID
         message(FATAL_ERROR "sanitizer_errors_check.cmake needs -D${required}=<value>")
     endif()
 endforeach()
+# The runtime probes below write WORK_DIR into CMake code, where a backslash would be an escape.
+file(TO_CMAKE_PATH "${WORK_DIR}" WORK_DIR)
 
 file(REMOVE_RECURSE "${WORK_DIR}")
 execute_process(

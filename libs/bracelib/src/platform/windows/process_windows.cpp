@@ -2,7 +2,9 @@
 #include "bracelib/process.hpp"
 #include "bracelib/utf8.hpp"
 #include "bracelib/windows_args.hpp"
+#include "unique_handle.hpp"
 #include "wide_string.hpp"
+#include "windows_error.hpp"
 
 #include <windows.h>
 
@@ -21,95 +23,6 @@
 namespace brace {
 
 namespace {
-
-// Owns a Win32 handle and closes it once.
-class UniqueHandle final {
-public:
-    UniqueHandle() noexcept = default;
-    explicit UniqueHandle(HANDLE handle) noexcept : handle_(handle) {}
-    UniqueHandle(const UniqueHandle&) = delete;
-    UniqueHandle& operator=(const UniqueHandle&) = delete;
-    UniqueHandle(UniqueHandle&& other) noexcept : handle_(std::exchange(other.handle_, nullptr)) {}
-    UniqueHandle& operator=(UniqueHandle&& other) noexcept {
-        if (this != &other) {
-            reset();
-            handle_ = std::exchange(other.handle_, nullptr);
-        }
-        return *this;
-    }
-    ~UniqueHandle() { reset(); }
-
-    [[nodiscard]] HANDLE get() const noexcept { return handle_; }
-
-    void reset() noexcept {
-        if (handle_ != nullptr) {
-            CloseHandle(handle_);
-            handle_ = nullptr;
-        }
-    }
-
-private:
-    HANDLE handle_ = nullptr;
-};
-
-std::size_t leading_digits(std::wstring_view text) noexcept {
-    const std::size_t end = text.find_first_not_of(L"0123456789");
-    return end == std::wstring_view::npos ? text.size() : end;
-}
-
-// Some system texts carry insert markers, as in "%1 is not a valid Win32 application", which
-// FORMAT_MESSAGE_IGNORE_INSERTS leaves in place. Each one is replaced with the subject, or the
-// numeric code is used when there is no subject to name.
-std::wstring fill_inserts(std::wstring_view text, std::wstring_view subject, DWORD code) {
-    std::wstring filled;
-    for (;;) {
-        const std::size_t percent = text.find(L'%');
-        filled += text.substr(0, percent);
-        if (percent == std::wstring_view::npos) {
-            return filled;
-        }
-        text.remove_prefix(percent + 1);
-        const std::size_t digits = leading_digits(text);
-        if (digits == 0) {
-            filled += L'%';
-            continue;
-        }
-        if (subject.empty()) {
-            return L"Windows error " + std::to_wstring(code);
-        }
-        filled += subject;
-        text.remove_prefix(digits);
-    }
-}
-
-// The text of a Win32 error code, without the trailing period and line break Windows adds.
-std::string windows_error_message(DWORD code, std::wstring_view subject) {
-    constexpr std::size_t buffer_size = 512;
-    std::array<wchar_t, buffer_size> buffer{};
-    const DWORD length =
-        FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, code, 0,
-                       buffer.data(), static_cast<DWORD>(buffer.size()), nullptr);
-    std::wstring_view text(buffer.data(), length);
-    while (!text.empty() && (text.back() == L'.' || text.back() == L'\r' || text.back() == L'\n' ||
-                             text.back() == L' ')) {
-        text.remove_suffix(1);
-    }
-    if (text.empty()) {
-        return "Windows error " + std::to_string(code);
-    }
-    return utf8_from_wide(fill_inserts(text, subject, code), "a Windows error message");
-}
-
-// Reads GetLastError first, before anything else can overwrite it. The subject, usually a file
-// path, fills any insert marker in the system text.
-[[noreturn]] void throw_last_error(std::string_view context, std::wstring_view subject) {
-    const DWORD code = GetLastError();
-    throw Error(std::string(context) + ": " + windows_error_message(code, subject));
-}
-
-[[noreturn]] void throw_last_error(std::string_view context) {
-    throw_last_error(context, {});
-}
 
 // cmd.exe runs `.bat` and `.cmd` files and parses their arguments again with its own rules, so
 // an argument could run a second command. Only real executables are started.

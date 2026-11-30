@@ -56,6 +56,10 @@ bool is_library(MemberKind kind) noexcept {
     return kind != MemberKind::app;
 }
 
+std::filesystem::path default_member_path(std::string_view name, MemberKind kind) {
+    return std::filesystem::path(is_library(kind) ? "libs" : "apps") / path_from_utf8(name);
+}
+
 std::vector<std::string> member_targets(const Member& member) {
     if (is_library(member.kind)) {
         return {member.name, member.name + "_tests", member.name + "_example_basic"};

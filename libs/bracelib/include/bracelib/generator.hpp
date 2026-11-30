@@ -38,6 +38,10 @@ struct WorkspaceSpec {
 // validate_name, and Error for a member path that is empty, absolute, or uses `.` or `..`.
 [[nodiscard]] FileSet generate_member(std::string_view workspace_name, const Member& member);
 
+// The member path as written, unquoted, into the root CMakeLists.txt and brace.toml. Throws Error
+// unless it is relative and uses only letters, digits, `_`, `-` and single `/` separators.
+[[nodiscard]] std::string cmake_member_path(const std::filesystem::path& member_path);
+
 // WS, WS_UPPER and STD for the workspace templates. Validates the name as generate_workspace does.
 [[nodiscard]] TemplateVars workspace_vars(const WorkspaceSpec& spec);
 

@@ -34,6 +34,10 @@ struct Member {
     std::vector<std::string> deps; // only set while generating a new member; not stored in toml
 };
 
+// Where `new` and `add` put a member unless --path says otherwise: apps/<name> for an app,
+// libs/<name> for a library.
+[[nodiscard]] std::filesystem::path default_member_path(std::string_view name, MemberKind kind);
+
 // The CMake targets a member creates. An app: <name>, <name>_core, <name>_tests.
 // A library: <name>, <name>_tests, <name>_example_basic. The case of the name is kept; compare
 // these with other members' targets ignoring case (D3).

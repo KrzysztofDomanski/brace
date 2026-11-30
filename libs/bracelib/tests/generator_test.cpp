@@ -698,5 +698,29 @@ TEST(EmbeddedTemplates, AreSortedAndUseLineFeedsOnly) {
     }
 }
 
+TEST(CMakeMemberPath, KeepsAPlainRelativePath) {
+    EXPECT_EQ(cmake_member_path("tools/my-app_2"), "tools/my-app_2");
+}
+
+TEST(CMakeMemberPath, RejectsPathsCMakeWouldReadDifferently) {
+    for (const std::string_view path :
+         {"", "/abs", "libs/", "libs//core", "libs/my core", "libs/a;b", "libs/${x}"}) {
+        EXPECT_THROW((void)cmake_member_path(std::string(path)), Error) << path;
+    }
+}
+
+TEST(CMakeMemberPath, QuotesAtMost64BytesOfTheRejectedPath) {
+    const std::string path = "libs/" + std::string(200, 'x') + " y";
+
+    try {
+        (void)cmake_member_path(path);
+        FAIL() << "a path with a space accepted";
+    } catch (const Error& error) {
+        EXPECT_EQ(std::string(error.what()),
+                  "member path `" + path.substr(0, 64) +
+                      "...` must be relative and use only letters, digits, `_`, `-` and `/`");
+    }
+}
+
 } // namespace
 } // namespace brace

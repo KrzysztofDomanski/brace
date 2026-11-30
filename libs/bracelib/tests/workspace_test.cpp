@@ -8,6 +8,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -137,7 +138,8 @@ TEST(RequireWorkspace, SaysWhenItIsNotInsideAWorkspace) {
         FAIL() << "found a workspace in an empty folder";
     } catch (const brace::Error& error) {
         EXPECT_STREQ(error.what(),
-                     "not inside a brace workspace (no brace.toml with [workspace] found)");
+                     "not inside a brace workspace (no brace.toml with [workspace] in this "
+                     "folder or above it); run `brace new <name>` or `brace init` first");
     }
 }
 
@@ -422,7 +424,8 @@ TEST(RequireWorkspace, SaysWhenOnlyAMemberManifestIsAbove) {
         FAIL() << "unexpected manifest error: " << error.what();
     } catch (const brace::Error& error) {
         EXPECT_STREQ(error.what(),
-                     "not inside a brace workspace (no brace.toml with [workspace] found)");
+                     "not inside a brace workspace (no brace.toml with [workspace] in this "
+                     "folder or above it); run `brace new <name>` or `brace init` first");
     }
 }
 
@@ -899,6 +902,104 @@ TEST(AppMembers, IsEmptyForAWorkspaceOfLibraries) {
     workspace.members = {make_member("core", brace::MemberKind::static_library, "libs/core")};
 
     EXPECT_TRUE(brace::app_members(workspace).empty());
+}
+
+TEST(MemberPathProblem, AcceptsAPlainFolderInsideTheRoot) {
+    const brace::TempDir temp;
+
+    EXPECT_EQ(brace::member_path_problem(temp.path(), "libs/core"), std::nullopt);
+}
+
+TEST(MemberPathProblem, ExplainsAPathThatClimbsOut) {
+    const brace::TempDir temp;
+
+    EXPECT_EQ(brace::member_path_problem(temp.path(), "../x"),
+              std::optional<std::string>(
+                  "member path `../x` must be a relative path such as `libs/core`: folder names "
+                  "joined by single `/`, with no `.`, `..`, `\\` or `:`, and no name ending in "
+                  "`.` or a space"));
+}
+
+TEST(MemberPathProblem, ExplainsALinkThatLeadsOut) {
+    const brace::TempDir temp;
+    fs::create_directories(temp.path() / "root");
+    fs::create_directories(temp.path() / "outside");
+    std::error_code error;
+    fs::create_directory_symlink(temp.path() / "outside", temp.path() / "root" / "libs", error);
+    if (error) {
+        GTEST_SKIP() << "this system does not let the test create symbolic links";
+    }
+
+    const std::optional<std::string> problem =
+        brace::member_path_problem(temp.path() / "root", "libs/core");
+
+    ASSERT_TRUE(problem.has_value());
+    EXPECT_NE(problem->find("leads outside the workspace through a link"), std::string::npos);
+}
+
+TEST(ReadRootFile, ReturnsTheBytesOfTheFile) {
+    const brace::TempDir temp;
+    write_file(temp.path() / "CMakeLists.txt", "project(demo)\r\n# end\n");
+
+    EXPECT_EQ(brace::read_root_file(temp.path(), "CMakeLists.txt"), "project(demo)\r\n# end\n");
+}
+
+TEST(ReadRootFile, RefusesAFileLargerThanOneMebibyte) {
+    const brace::TempDir temp;
+    write_file(temp.path() / "CMakeLists.txt", std::string((1024 * 1024) + 1, '#'));
+
+    try {
+        (void)brace::read_root_file(temp.path(), "CMakeLists.txt");
+        FAIL() << "a file over 1 MiB was read";
+    } catch (const brace::Error& error) {
+        EXPECT_STREQ(error.what(), "CMakeLists.txt in the workspace root is larger than 1 MiB; "
+                                   "check that it is the right file");
+    }
+}
+
+TEST(ReadRootFile, ReadsAFileOfExactlyOneMebibyte) {
+    const brace::TempDir temp;
+    write_file(temp.path() / "CMakeLists.txt", std::string(1024 * 1024, '#'));
+
+    EXPECT_EQ(brace::read_root_file(temp.path(), "CMakeLists.txt").size(), 1024U * 1024U);
+}
+
+TEST(ReadRootFile, RefusesSomethingThatIsNotARegularFile) {
+    const brace::TempDir temp;
+    fs::create_directory(temp.path() / "CMakeLists.txt");
+
+    try {
+        (void)brace::read_root_file(temp.path(), "CMakeLists.txt");
+        FAIL() << "a folder was read as a file";
+    } catch (const brace::Error& error) {
+        EXPECT_STREQ(error.what(), "CMakeLists.txt in the workspace root is missing or not a "
+                                   "regular file; restore it from version control");
+    }
+}
+
+TEST(ReadRootFile, RefusesAMissingFile) {
+    const brace::TempDir temp;
+
+    EXPECT_THROW((void)brace::read_root_file(temp.path(), "CMakeLists.txt"), brace::Error);
+}
+
+TEST(ReadRootFile, RefusesALinkWithoutReadingItsTarget) {
+    const brace::TempDir temp;
+    const brace::TempDir outside;
+    write_file(outside.path() / "secret.txt", "private\n");
+    std::error_code error;
+    fs::create_symlink(outside.path() / "secret.txt", temp.path() / "CMakeLists.txt", error);
+    if (error) {
+        GTEST_SKIP() << "cannot create a file symlink here: " << error.message();
+    }
+
+    try {
+        (void)brace::read_root_file(temp.path(), "CMakeLists.txt");
+        FAIL() << "a linked CMakeLists.txt was read";
+    } catch (const brace::Error& error) {
+        EXPECT_STREQ(error.what(), "CMakeLists.txt in the workspace root is a symbolic link; "
+                                   "replace it with a regular file");
+    }
 }
 
 } // namespace

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <functional>
 #include <iterator>
 #include <string>
@@ -20,6 +21,7 @@ namespace {
 constexpr std::string_view workspace_set = "workspace";
 constexpr std::string_view ci_workflow_folder = "dot-github/";
 constexpr auto supported_standards = std::to_array({17, 20, 23});
+constexpr std::size_t max_quoted_path_length = 64;
 
 // Calls `visit(path_in_set, content)` for each embedded file of one template set.
 void for_each_template(std::string_view set,
@@ -64,19 +66,6 @@ void for_each_template(std::string_view set,
            c == '-' || c == '/';
 }
 
-// The member path as written into the root CMakeLists.txt and brace.toml, without escaping.
-[[nodiscard]] std::string first_member_path(const Member& member) {
-    const std::string path = generic_utf8_from_path(member.path);
-    const bool plain = !path.empty() && !member.path.is_absolute() && !path.starts_with('/') &&
-                       !path.ends_with('/') && path.find("//") == std::string::npos &&
-                       std::ranges::all_of(path, is_plain_path_char);
-    if (!plain) {
-        throw Error("member path `" + path +
-                    "` must be relative and use only letters, digits, `_`, `-` and `/`");
-    }
-    return path;
-}
-
 // Member files are joined onto the workspace root, so a path that is absolute or climbs out with
 // ".." would write outside the workspace.
 void check_member_path_stays_inside(const Member& member) {
@@ -92,6 +81,18 @@ void check_member_path_stays_inside(const Member& member) {
 }
 
 } // namespace
+
+std::string cmake_member_path(const std::filesystem::path& member_path) {
+    const std::string path = generic_utf8_from_path(member_path);
+    const bool plain = !path.empty() && !member_path.is_absolute() && !path.starts_with('/') &&
+                       !path.ends_with('/') && path.find("//") == std::string::npos &&
+                       std::ranges::all_of(path, is_plain_path_char);
+    if (!plain) {
+        throw Error("member path " + quoted_excerpt(path, max_quoted_path_length) +
+                    " must be relative and use only letters, digits, `_`, `-` and `/`");
+    }
+    return path;
+}
 
 TemplateVars workspace_vars(const WorkspaceSpec& spec) {
     if (std::ranges::find(supported_standards, spec.cxx_std) == supported_standards.end()) {
@@ -129,7 +130,7 @@ TemplateVars member_vars(std::string_view workspace_name, const Member& member) 
 
 FileSet generate_workspace(const WorkspaceSpec& spec, const Member& first_member) {
     TemplateVars vars = workspace_vars(spec);
-    vars.emplace("MEMBER_PATH", first_member_path(first_member));
+    vars.emplace("MEMBER_PATH", cmake_member_path(first_member.path));
 
     FileSet files;
     for_each_template(workspace_set, [&](std::string_view path, std::string_view content) {
