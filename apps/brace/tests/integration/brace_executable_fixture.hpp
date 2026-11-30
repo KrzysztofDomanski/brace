@@ -42,9 +42,13 @@ protected:
     [[nodiscard]] CapturedOutput configure(const std::filesystem::path& root,
                                            std::string_view preset);
 
-    // Whether brace would find the tool: the program named by `override_variable` when that is
-    // set, otherwise `name` on PATH.
-    [[nodiscard]] bool has_tool(std::string_view name, std::string_view override_variable) const;
+    // Why a scenario that compares generated files with LLVM 22 output cannot use the LLVM tool
+    // brace would pick, or nothing when it can. brace picks the program named by
+    // `override_variable` when that is set, otherwise `name` on PATH. Another major version
+    // formats and lints the same code differently, so the scenario skips instead of passing or
+    // failing with whatever version the host has. CI installs LLVM 22 on one Linux job.
+    [[nodiscard]] std::optional<std::string> unusable_llvm_tool(std::string_view name,
+                                                                std::string_view override_variable);
     [[nodiscard]] bool has_tool(std::string_view name) const;
 
 private:

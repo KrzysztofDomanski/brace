@@ -1,0 +1,144 @@
+name: ci
+
+# Pushes to other branches are tested through their pull request, so each
+# change runs once.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Read-only token. Actions are pinned to commit SHAs so a moved tag cannot
+# change what runs; the comment gives the release each SHA belongs to.
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request cancels the older run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build (${{ matrix.os }}, ${{ matrix.cxx }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, cxx: g++ }
+          - { os: ubuntu-24.04, cxx: clang++ }
+          - { os: macos-latest, cxx: clang++ }
+          - { os: windows-latest, cxx: cl }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Install Ninja
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Install Ninja
+        if: runner.os == 'macOS'
+        run: brew install ninja
+      # Puts cl and the Ninja that ships with Visual Studio on PATH. The
+      # integration tests build generated workspaces with the same compiler.
+      - name: Set up MSVC
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+      # The fmt and lint integration scenarios check generated files against
+      # LLVM 22 output and skip with any other major version. This leg installs
+      # LLVM 22 so they run in CI; the other legs only have the runner's tools.
+      - name: Install LLVM 22 clang-format and clang-tidy
+        if: runner.os == 'Linux' && matrix.cxx == 'clang++'
+        uses: ./.github/actions/install-llvm
+        with:
+          packages: clang-format-22 clang-tidy-22
+      - name: Use LLVM 22 clang-format and clang-tidy
+        if: runner.os == 'Linux' && matrix.cxx == 'clang++'
+        run: |
+          echo "BRACE_CLANG_FORMAT=clang-format-22" >> "$GITHUB_ENV"
+          echo "BRACE_CLANG_TIDY=clang-tidy-22" >> "$GITHUB_ENV"
+      - name: Configure
+        run: cmake --preset ci
+      - name: Build
+        run: cmake --build --preset ci
+      - name: Unit tests
+        run: ctest --preset ci -LE integration
+      # The git scenario sets its own git identity and config, so the runner
+      # needs no git setup.
+      - name: Integration tests
+        run: ctest --preset ci -L integration
+
+  format:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      # An exact version with wheel hashes: another version can format the
+      # same code differently.
+      - name: Install clang-format
+        run: python -m pip install --require-hashes -r scripts/clang-format-requirements.txt
+      - name: Check formatting
+        run: python scripts/check_format.py
+
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CXX: clang++
+      BRACE_CLANG_TIDY: clang-tidy-22
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Install Ninja and clang-tidy 22
+        uses: ./.github/actions/install-llvm
+        with:
+          packages: ninja-build clang-tidy-22
+      - name: Configure
+        run: cmake --preset ci
+      - name: Run clang-tidy
+        run: python3 scripts/lint.py --build-dir build/ci
+
+  asan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Configure
+        run: cmake --preset asan
+      - name: Build
+        run: cmake --build --preset asan
+      - name: Unit tests under ASan and UBSan
+        run: ctest --preset asan -LE integration
+
+  valgrind:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      # Valgrind must be installed before configuring: include(CTest) records
+      # its path as MEMORYCHECK_COMMAND.
+      - name: Install Ninja and Valgrind
+        run: sudo apt-get update && sudo apt-get install -y ninja-build valgrind
+      - name: Configure
+        run: cmake --preset dev
+      - name: Build
+        run: cmake --build --preset dev
+      # Tests labelled cmake-script run cmake itself, not brace code, so they
+      # are left out of the memcheck run.
+      - name: Unit tests under Valgrind
+        run: ctest --preset dev -T memcheck -LE "integration|cmake-script" --parallel 4

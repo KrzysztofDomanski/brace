@@ -51,7 +51,8 @@ if(BUILD_TESTING)
     # The drift test compares rendered templates with brace's own root files.
     target_compile_definitions(bracelib_tests PRIVATE BRACE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
-    # Renders a fresh workspace and checks that CMake accepts its presets.
+    # Renders a fresh workspace and checks that CMake accepts its presets. The cmake-script
+    # label marks tests that mostly run cmake, not brace code; CI's Valgrind job skips them.
     add_executable(bracelib_write_workspace tests/tools/write_workspace.cpp)
     target_link_libraries(bracelib_write_workspace PRIVATE brace::bracelib)
     brace_member_options(bracelib_write_workspace)
@@ -60,7 +61,8 @@ if(BUILD_TESTING)
             -DWRITE_WORKSPACE=$<TARGET_FILE:bracelib_write_workspace>
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/generated_presets_check
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/list_presets_check.cmake)
-    set_tests_properties(bracelib.GeneratedWorkspace.ListsPresets PROPERTIES LABELS bracelib)
+    set_tests_properties(bracelib.GeneratedWorkspace.ListsPresets
+        PROPERTIES LABELS "bracelib;cmake-script")
 
     # Configures a fresh workspace with each sanitizer value and checks the errors.
     add_test(NAME bracelib.GeneratedWorkspace.RejectsUnsupportedSanitizers
@@ -73,5 +75,5 @@ if(BUILD_TESTING)
             -DCXX_FRONTEND_VARIANT=${CMAKE_CXX_COMPILER_FRONTEND_VARIANT}
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/tools/sanitizer_errors_check.cmake)
     set_tests_properties(bracelib.GeneratedWorkspace.RejectsUnsupportedSanitizers
-        PROPERTIES LABELS bracelib)
+        PROPERTIES LABELS "bracelib;cmake-script")
 endif()

@@ -1,0 +1,42 @@
+name: Install LLVM 22 tools
+description: >-
+  Adds the apt.llvm.org repository for LLVM 22 on Ubuntu 24.04 and installs
+  the given packages.
+
+inputs:
+  packages:
+    description: Space-separated apt package names, such as "clang-tidy-22".
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Ubuntu 24.04 ships LLVM 18, whose clang-format and clang-tidy differ from 22.
+    # The repository is added by hand instead of piping llvm.sh into a root shell.
+    # The downloaded key file is imported into a throwaway keyring and only the key
+    # with the pinned fingerprint is exported for apt, so any other key served in
+    # the same file is never trusted.
+    - name: Add the apt.llvm.org repository
+      shell: bash
+      run: |
+        expected=6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
+        download="$RUNNER_TEMP/llvm-snapshot.gpg.key"
+        keyring="$RUNNER_TEMP/apt.llvm.org.gpg"
+        curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key -o "$download"
+        GNUPGHOME="$(mktemp -d)"
+        export GNUPGHOME
+        gpg --batch --quiet --import "$download"
+        # gpg --export exits 0 when nothing matches, so check the key is there first.
+        gpg --batch --list-keys "$expected" > /dev/null
+        gpg --batch --export "$expected" > "$keyring"
+        sudo install -m 644 "$keyring" /etc/apt/keyrings/apt.llvm.org.gpg
+        echo "deb [signed-by=/etc/apt/keyrings/apt.llvm.org.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-22 main" \
+          | sudo tee /etc/apt/sources.list.d/llvm-22.list
+    - name: Install packages
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        read -ra packages <<< "$PACKAGES"
+        sudo apt-get update
+        sudo apt-get install -y "${packages[@]}"

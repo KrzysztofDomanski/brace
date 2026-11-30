@@ -199,8 +199,9 @@ TEST_F(BraceExecutable, GeneratedPresetsAreAcceptedByCMake) {
 // Covers the sources of every member kind: the app from `new`, a static and a shared library
 // from `add`.
 TEST_F(BraceExecutable, NewMembersOfEveryKindAreFormatted) {
-    if (!has_tool("clang-format", "BRACE_CLANG_FORMAT")) {
-        GTEST_SKIP() << "clang-format not found; set BRACE_CLANG_FORMAT or add it to PATH";
+    if (const std::optional<std::string> reason =
+            unusable_llvm_tool("clang-format", "BRACE_CLANG_FORMAT")) {
+        GTEST_SKIP() << *reason;
     }
     ASSERT_TRUE(succeeded(run_brace({"new", "fmtcheck", "--vcs", "none"}, scratch())));
     const fs::path root = scratch() / "fmtcheck";
@@ -217,8 +218,9 @@ TEST_F(BraceExecutable, NewMembersOfEveryKindAreFormatted) {
 // Covers the sources of every member kind, as above. clang-tidy reads the compile commands of
 // the configured dev build.
 TEST_F(BraceExecutable, NewMembersOfEveryKindPassLint) {
-    if (!has_tool("clang-tidy", "BRACE_CLANG_TIDY")) {
-        GTEST_SKIP() << "clang-tidy not found; set BRACE_CLANG_TIDY or add it to PATH";
+    if (const std::optional<std::string> reason =
+            unusable_llvm_tool("clang-tidy", "BRACE_CLANG_TIDY")) {
+        GTEST_SKIP() << *reason;
     }
     ASSERT_TRUE(succeeded(run_brace({"new", "lintcheck", "--vcs", "none"}, scratch())));
     const fs::path root = scratch() / "lintcheck";
