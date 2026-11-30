@@ -22,4 +22,12 @@ protected:
     Environment& operator=(Environment&&) = default;
 };
 
+// brace's own process environment. Names and values are UTF-8; on Windows they are read as
+// UTF-16 and names match without regard to case, as the OS does. A name containing `=` or a NUL
+// is never set.
+class SystemEnvironment final : public Environment {
+public:
+    [[nodiscard]] std::optional<std::string> get(std::string_view name) const override;
+};
+
 } // namespace brace
