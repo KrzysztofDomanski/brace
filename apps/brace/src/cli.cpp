@@ -533,8 +533,7 @@ int execute(const Invocation& invocation, Console& console, const Environment& e
 
 ParseOutcome parse_command_line(const std::vector<std::string>& args, std::ostream& out,
                                 Console& console) {
-    CLI::App app{"Create and drive CMake C++ workspaces, the way cargo does for Rust.",
-                 std::string(program_name)};
+    CLI::App app{"Create and drive CMake C++ workspaces.", std::string(program_name)};
     app.get_formatter()->label("SUBCOMMAND", "COMMAND");
     app.get_formatter()->label("POSITIONALS", "ARGUMENTS");
     app.set_version_flag("--version", "brace " + std::string(version()),
