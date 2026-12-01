@@ -111,8 +111,9 @@ function Install-Brace {
     function Get-DownloadBase {
         if (-not $env:BRACE_DOWNLOAD_BASE) { return 'https://github.com/KrzysztofDomanski/brace/releases' }
         $base = $env:BRACE_DOWNLOAD_BASE.TrimEnd('/')
-        if ($base -notmatch '^https?://') { throw "BRACE_DOWNLOAD_BASE must start with https:// or http://, not '$base'" }
-        if ($base -match '^http://') {
+        # Case-sensitive, as in install.sh, because the https checks below compare the scheme exactly.
+        if ($base -cnotmatch '^https?://') { throw "BRACE_DOWNLOAD_BASE must start with https:// or http://, not '$base'" }
+        if ($base -cmatch '^http://') {
             [Console]::Error.WriteLine("warning: $base is plain http; use it only for tests")
         }
         Write-Host "using downloads from $base"
@@ -177,35 +178,25 @@ function Install-Brace {
         if (-not $location) { throw $failure }
         $target = $null
         if (-not [Uri]::TryCreate([Uri]$url, [string]$location, [ref]$target)) { throw $failure }
-        Assert-HttpsKept -Url $url -FinalUri $target
+        Assert-HttpsKept -Url $url -Target $target
         if ($location -cmatch '/tag/v?([0-9]+\.[0-9]+\.[0-9]+)\z') { return $Matches[1] }
         throw $failure
     }
 
     function Assert-HttpsKept {
         [CmdletBinding()]
-        param([string]$Url, [Uri]$FinalUri)
-        # Windows PowerShell follows a redirect from https to plain http without an error, and
-        # SHA256SUMS fetched that way would vouch for any archive. An http base is a test setup.
-        if ($Url.StartsWith('https://') -and ($null -eq $FinalUri -or $FinalUri.Scheme -cne 'https')) {
-            throw (Get-RedirectRefusal -Url $Url)
-        }
+        param([string]$Url, [Uri]$Target)
+        # SHA256SUMS fetched over plain http would vouch for any archive. Only an http base,
+        # which is a test setup, may be sent to http, and no base to any other scheme.
+        $allowedSchemes = @('https')
+        if ($Url -cmatch '^http://') { $allowedSchemes = @('http', 'https') }
+        if ($allowedSchemes -cnotcontains $Target.Scheme) { throw (Get-RedirectRefusal -Url $Url) }
     }
 
     function Get-RedirectRefusal {
         [CmdletBinding()]
         param([string]$Url)
         return "$Url redirected to an address that is not https, so the download was refused"
-    }
-
-    function Get-FinalUri {
-        [CmdletBinding()]
-        param([Microsoft.PowerShell.Commands.WebResponseObject]$Download)
-        # Windows PowerShell's HttpWebResponse knows the address it came from; PowerShell 7's
-        # HttpResponseMessage keeps it on the request that was finally sent.
-        $response = $Download.BaseResponse
-        if ($response.PSObject.Properties['ResponseUri']) { return $response.ResponseUri }
-        return $response.RequestMessage.RequestUri
     }
 
     function Get-HttpErrorMessage {
@@ -218,17 +209,46 @@ function Install-Brace {
     function Get-ReleaseFile {
         [CmdletBinding()]
         param([string]$Url, [string]$Path, [string]$NotFoundMessage)
+        # Windows PowerShell follows a redirect from https to plain http and back without a word,
+        # so redirects are followed here one at a time, and each target is checked before it is
+        # requested.
+        $maxRedirects = 10
+        $redirects = 0
+        $address = [Uri]$Url
+        $answer = Invoke-ReleaseRequest -Url $Url -Address $address -NotFoundMessage $NotFoundMessage
+        while (Test-Redirect -Answer $answer) {
+            if (++$redirects -gt $maxRedirects) {
+                throw ("could not download ${Url}: it redirected more than $maxRedirects times; " +
+                    'check the network connection and run the installer again')
+            }
+            $address = Get-RedirectTarget -Url $Url -From $address -Answer $answer
+            $answer = Invoke-ReleaseRequest -Url $Url -Address $address -NotFoundMessage $NotFoundMessage
+        }
         # Windows PowerShell reads -OutFile as a wildcard, so a TMP holding [ or ] fails there.
         # The response is buffered instead; RawContentStream is a MemoryStream of the raw bytes
         # in both 5.1 and 7, and WriteAllBytes takes the path literally.
+        try { [IO.File]::WriteAllBytes($Path, $answer.RawContentStream.ToArray()) }
+        catch { throw "could not save ${Path}: $((Get-ErrorText -ErrorRecord $_).TrimEnd('.'))" }
+    }
+
+    function Invoke-ReleaseRequest {
+        # Returns the answer to one request for $Address, a file or a redirect. Errors name $Url,
+        # the address the download started from.
+        [CmdletBinding()]
+        param([string]$Url, [Uri]$Address, [string]$NotFoundMessage)
+        # With redirects off, both shells report a redirect as an error but still return it, so
+        # that error is ignored. PowerShell 7 also needs SkipHttpErrorCheck to return it, and then
+        # returns HTTP errors too, where Windows PowerShell throws them.
         try {
-            $download = Invoke-WebRequest -UseBasicParsing -Uri $Url
+            if ($PSVersionTable.PSVersion.Major -ge 7) {
+                $answer = Invoke-WebRequest -UseBasicParsing -Uri $Address -MaximumRedirection 0 -ErrorAction Ignore -SkipHttpErrorCheck
+            }
+            else { $answer = Invoke-WebRequest -UseBasicParsing -Uri $Address -MaximumRedirection 0 -ErrorAction Ignore }
         }
         catch {
-            # PowerShell 7.4 and later refuse a redirect from https to http on their own.
+            # PowerShell 7.4 and later refuse a redirect from https to http even when not following it.
             if ($_.FullyQualifiedErrorId -like 'InsecureRedirection,*') { throw (Get-RedirectRefusal -Url $Url) }
-            # Windows PowerShell throws a WebException and PowerShell 7 an HttpResponseException;
-            # both hold the response, when one arrived, in a Response property.
+            # Windows PowerShell's WebException holds the response, when one arrived.
             $response = $_.Exception.PSObject.Properties['Response']
             if ($null -ne $response -and $null -ne $response.Value -and [int]$response.Value.StatusCode -eq 404) {
                 throw $NotFoundMessage
@@ -236,9 +256,33 @@ function Install-Brace {
             throw ("could not download ${Url}: $((Get-ErrorText -ErrorRecord $_).TrimEnd('.')); " +
                 'check the network connection and run the installer again')
         }
-        Assert-HttpsKept -Url $Url -FinalUri (Get-FinalUri -Download $download)
-        try { [IO.File]::WriteAllBytes($Path, $download.RawContentStream.ToArray()) }
-        catch { throw "could not save ${Path}: $((Get-ErrorText -ErrorRecord $_).TrimEnd('.'))" }
+        $status = [int]$answer.StatusCode
+        if ($status -eq 404) { throw $NotFoundMessage }
+        if (($status -lt 200 -or $status -ge 300) -and -not (Test-Redirect -Answer $answer)) {
+            throw ("could not download ${Url}: the server answered with HTTP status $status " +
+                "($($answer.StatusDescription)); check the network connection and run the installer again")
+        }
+        return $answer
+    }
+
+    function Test-Redirect {
+        [CmdletBinding()]
+        param([Microsoft.PowerShell.Commands.WebResponseObject]$Answer)
+        return [int]$Answer.StatusCode -in 301, 302, 303, 307, 308
+    }
+
+    function Get-RedirectTarget {
+        [CmdletBinding()]
+        param([string]$Url, [Uri]$From, [Microsoft.PowerShell.Commands.WebResponseObject]$Answer)
+        # Windows PowerShell gives the header as a string, PowerShell 7 as an array of strings.
+        $location = @($Answer.Headers['Location'])[0]
+        $target = $null
+        if (-not $location -or -not [Uri]::TryCreate($From, [string]$location, [ref]$target)) {
+            throw ("could not download ${Url}: $From redirected without a valid Location; " +
+                'check the network connection and run the installer again')
+        }
+        Assert-HttpsKept -Url $Url -Target $target
+        return $target
     }
 
     function Get-ErrorText {

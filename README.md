@@ -24,7 +24,7 @@ Windows, in Windows PowerShell 5.1 or PowerShell 7:
 irm https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.ps1 | iex
 ```
 
-This downloads the latest Windows zip, checks it against `SHA256SUMS`, installs `brace.exe` to `%LOCALAPPDATA%\Programs\brace\bin` and adds that folder to your user `PATH`. It needs no admin rights. `brace` works in the same PowerShell window straight away; terminals that were already open need to be reopened.
+This downloads the latest Windows zip, checks it against `SHA256SUMS`, installs `brace.exe` to `%LOCALAPPDATA%\Programs\brace\bin` and adds that folder to your user `PATH`. It needs no admin rights. Like `install.sh`, it refuses a download that redirects to an address that is not `https://`. `brace` works in the same PowerShell window straight away; terminals that were already open need to be reopened.
 
 Homebrew, on an Apple Silicon Mac with macOS 13 (Ventura) or newer, or on Linux (x86_64):
 
@@ -596,7 +596,7 @@ Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml`, which build
 3. Check that `gh release view vX.Y.Z` lists the five archives and `SHA256SUMS`.
 4. With clones of the tap and the bucket next to brace, run `python scripts/update_packages.py --version X.Y.Z --tap ../homebrew-brace --bucket ../scoop-brace`. It downloads the release's `SHA256SUMS` (or reads the file given with `--sums`) and rewrites the version, URLs and hashes in `Formula/brace.rb` and `bucket/brace.json`. It never runs git; it prints the commands to review and push.
 5. Optionally, try the bucket on Windows before pushing: `scoop bucket add brace C:/path/to/scoop-brace` (Scoop accepts a local path only with forward slashes and at least two folders between the drive and the clone, such as `C:/src/git/scoop-brace`; it rejects `C:\src\scoop-brace` and `D:/src/scoop-brace`), `scoop install brace`, `brace --version`, then `scoop uninstall brace` and `scoop bucket rm brace`.
-6. Review the diffs, then commit and push both repos. Each repo's `.github/workflows/tests.yml` then checks the change: the tap's runs `brew style`, `brew audit --strict`, `brew install` and `brew test`, and the bucket's parses the manifest and installs it with Scoop.
+6. Review the diffs, then commit and push both repos. Each repo's `.github/workflows/tests.yml` then checks the change. The tap's first runs `.github/scripts/check-formula.sh`, which fails unless the formula's URLs and hashes match the release and every other line matches the script's template, then runs `brew style`, `brew audit --strict`, `brew install` and `brew test`. The bucket's runs `.github/scripts/check-commits.ps1` on every new commit, then installs the manifest with Scoop and checks `brace --version`. If you changed the macOS minimum in `release.yml`, update `depends_on macos:` in both the tap's formula and the template in `check-formula.sh`, in the same commit. Both scripts also fail if the version is lower than the one in the previous commit, so rolling back to an older release means editing that check in the same change, where a reviewer sees it.
 7. After pushing both repos, run `gh workflow run verify-install.yml -f version=X.Y.Z`. It installs the latest release with `install.sh` on Linux and macOS, with `install.ps1` under Windows PowerShell 5.1 and PowerShell 7, and with Homebrew and Scoop. Each job checks that `brace --version` prints X.Y.Z, so the run fails if X.Y.Z is not the latest release. Its `unsupported-mac` job checks that `install.sh` and `brew install` both refuse an Intel Mac.
 
 ## License

@@ -397,8 +397,9 @@ class FailedInstallTest(InstallPs1Test):
         self.assert_nothing_installed()
 
     def test_server_error_message_has_no_full_stop_before_the_next_step(self):
-        # A 500 gives a .NET message that ends in a full stop on both 5.1 and 7, so this
-        # proves the stop is trimmed before "; check the network ...".
+        # On Windows PowerShell 5.1 a 500 gives a .NET message that ends in a full stop, so
+        # this proves the stop is trimmed before "; check the network ...". PowerShell 7
+        # builds its own "HTTP status 500" message, which has no stop to trim.
         with ServerErrorServer([release(NEW_VERSION)], latest=NEW_VERSION) as server:
             result = self.run_file(server, BRACE_VERSION=NEW_VERSION)
 
@@ -1018,6 +1019,136 @@ class HttpsRedirectTest(InstallPs1Test):
         self.assert_refused(result, f"{mirror.base_url}/latest")
         self.assertEqual(mirror.requests, [f"{URL_PREFIX}/latest"])
         self.assertEqual(plain.requests, [])
+
+    def test_follows_a_chain_of_https_redirects(self):
+        with (
+            self.tls_server() as target,
+            self.tls_server(target=target.base_url) as middle,
+            self.tls_server(target=middle.base_url) as mirror,
+        ):
+            result = self.run_iex(mirror, command=self.TRUST_TEST_CERTIFICATE + "{iex}")
+
+        self.assert_succeeded(result)
+        self.assertEqual(self.run_installed(), "brace 0.2.0")
+        archive = f"{URL_PREFIX}/download/v{NEW_VERSION}/{NEW_ASSET}"
+        self.assertIn(archive, middle.requests)
+        self.assertEqual(target.requests[-1], archive)
+
+    def test_refuses_sums_sent_back_to_https_through_a_plain_http_hop(self):
+        # The plain http hop is where a network attacker sits; the server it sends the
+        # installer on to has a valid certificate and its own SHA256SUMS.
+        with (
+            self.tls_server() as attacker,
+            PlainHopServer(attacker.base_url) as hop,
+            self.tls_server(target=hop.base_url) as mirror,
+        ):
+            result = self.run_trusting(mirror, BRACE_VERSION=NEW_VERSION)
+
+        self.assert_refused(result, f"{mirror.base_url}/download/v{NEW_VERSION}/SHA256SUMS")
+        self.assertEqual(hop.requests, [])
+        self.assertEqual(attacker.requests, [])
+
+    def test_refuses_an_archive_sent_back_to_https_through_a_plain_http_hop(self):
+        with (
+            self.tls_server() as attacker,
+            PlainHopServer(attacker.base_url) as hop,
+            self.tls_server(target=hop.base_url, redirected_suffix=".zip") as mirror,
+        ):
+            result = self.run_trusting(mirror, BRACE_VERSION=NEW_VERSION)
+
+        self.assert_refused(result, f"{mirror.base_url}/download/v{NEW_VERSION}/{NEW_ASSET}")
+        self.assertEqual(hop.requests, [])
+        self.assertEqual(attacker.requests, [])
+
+    def test_upper_case_https_base_is_refused_as_install_sh_refuses_it(self):
+        with serve_releases(NEW_VERSION) as plain, self.tls_server(target=plain.base_url) as mirror:
+            base = "HTTPS" + mirror.base_url.removeprefix("https")
+            iex = f"Get-Content -Raw -LiteralPath {ps_quote(str(SCRIPT))} | Invoke-Expression"
+            command = (self.TRUST_TEST_CERTIFICATE + CATCH_AND_EXIT_3).replace("{iex}", iex)
+            env = self.environment(base, BRACE_VERSION=NEW_VERSION)
+            result = self.run_powershell(["-Command", command], env)
+
+        self.assertEqual(result.returncode, 3, msg=result.stdout)
+        self.assertEqual(
+            self.error_lines(result),
+            [f"error: BRACE_DOWNLOAD_BASE must start with https:// or http://, not '{base}'"],
+        )
+        self.assertEqual(mirror.requests, [])
+        self.assertEqual(plain.requests, [])
+        self.assert_nothing_installed()
+
+
+class PlainHopServer(FakeReleaseServer):
+    """A plain http server that redirects every download to the same path under `target`."""
+
+    def __init__(self, target):
+        super().__init__([], latest=None)
+        self.target = target
+
+    def respond(self, path):
+        if path.startswith(f"{URL_PREFIX}/download/"):
+            return 302, {"Location": self.target + path.removeprefix(URL_PREFIX)}, b""
+        return super().respond(path)
+
+
+class RepeatedRedirectServer(FakeReleaseServer):
+    """A fake release that answers each download `redirects` times with a relative redirect to
+    the same path plus `?hop=<n>`, then serves the file. With `send_location` false the
+    redirects have no Location header."""
+
+    def __init__(self, releases, latest, redirects, send_location=True):
+        super().__init__(releases, latest)
+        self.redirects = redirects
+        self.send_location = send_location
+
+    def respond(self, path):
+        file_path, _, query = path.partition("?")
+        hop = int(query.removeprefix("hop=")) if query else 0
+        if file_path.startswith(f"{URL_PREFIX}/download/") and hop < self.redirects:
+            headers = {"Location": f"{file_path}?hop={hop + 1}"} if self.send_location else {}
+            return 302, headers, b""
+        return super().respond(file_path)
+
+
+class RedirectLimitTest(InstallPs1Test):
+    MAX_REDIRECTS = 10
+
+    def test_ten_redirects_per_download_are_followed(self):
+        with RepeatedRedirectServer([release(NEW_VERSION)], NEW_VERSION, self.MAX_REDIRECTS) as server:
+            result = self.run_file(server, BRACE_VERSION=NEW_VERSION)
+
+        self.assert_succeeded(result)
+        self.assertEqual(self.run_installed(), "brace 0.2.0")
+        archive = f"{URL_PREFIX}/download/v{NEW_VERSION}/{NEW_ASSET}"
+        self.assertEqual(server.requests[-1], f"{archive}?hop={self.MAX_REDIRECTS}")
+
+    def test_more_than_ten_redirects_are_refused(self):
+        redirects = self.MAX_REDIRECTS + 1
+        with RepeatedRedirectServer([release(NEW_VERSION)], NEW_VERSION, redirects) as server:
+            result = self.run_file(server, BRACE_VERSION=NEW_VERSION)
+
+        sums = f"{URL_PREFIX}/download/v{NEW_VERSION}/SHA256SUMS"
+        self.assert_failed_with(
+            result,
+            f"error: could not download {server.base_url}/download/v{NEW_VERSION}/SHA256SUMS: "
+            f"it redirected more than {self.MAX_REDIRECTS} times; "
+            "check the network connection and run the installer again",
+        )
+        self.assertEqual(server.requests[-1], f"{sums}?hop={self.MAX_REDIRECTS}")
+        self.assert_nothing_installed()
+
+    def test_redirect_without_a_location_is_refused(self):
+        fake = RepeatedRedirectServer([release(NEW_VERSION)], NEW_VERSION, redirects=1, send_location=False)
+        with fake as server:
+            result = self.run_file(server, BRACE_VERSION=NEW_VERSION)
+
+        sums_url = f"{server.base_url}/download/v{NEW_VERSION}/SHA256SUMS"
+        self.assert_failed_with(
+            result,
+            f"error: could not download {sums_url}: {sums_url} redirected without a valid Location; "
+            "check the network connection and run the installer again",
+        )
+        self.assert_nothing_installed()
 
 
 class SumsFileTest(InstallPs1Test):
