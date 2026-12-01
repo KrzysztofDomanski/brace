@@ -39,7 +39,7 @@ DIGESTS_0_2_0 = {
 
 FORMULA_0_2_0 = """\
 class Brace < Formula
-  desc "Cargo-style command-line front end for CMake projects"
+  desc "Command-line front end for CMake projects"
   homepage "https://github.com/KrzysztofDomanski/brace"
   url "https://github.com/KrzysztofDomanski/brace/releases/download/v0.2.0/brace-0.2.0-Darwin-arm64.tar.gz"
   sha256 "566e947fedade7e847d4e58d8fa1ba2119c9fda8767ebbeedd0c548fb0dc218b"
@@ -78,7 +78,7 @@ end
 MANIFEST_0_2_0 = """\
 {
   "version": "0.2.0",
-  "description": "Cargo-style command-line front end for CMake projects",
+  "description": "Command-line front end for CMake projects",
   "homepage": "https://github.com/KrzysztofDomanski/brace",
   "license": "MIT",
   "architecture": {

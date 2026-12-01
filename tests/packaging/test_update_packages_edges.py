@@ -91,7 +91,7 @@ class FixtureShapeTest(unittest.TestCase):
     def test_formula_declares_what_r3_asks_for(self):
         formula = fixture("brace.rb")
         for line in (
-            '  desc "Cargo-style command-line front end for CMake projects"\n',
+            '  desc "Command-line front end for CMake projects"\n',
             '  homepage "https://github.com/KrzysztofDomanski/brace"\n',
             '  license "MIT"\n',
             "    depends_on arch: :arm64\n",

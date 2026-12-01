@@ -1,6 +1,6 @@
 {
   "version": "0.0.1",
-  "description": "Cargo-style command-line front end for CMake projects",
+  "description": "Command-line front end for CMake projects",
   "homepage": "https://github.com/KrzysztofDomanski/brace",
   "license": "MIT",
   "architecture": {
