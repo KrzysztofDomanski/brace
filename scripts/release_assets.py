@@ -20,8 +20,11 @@ ARCHIVES = (
     ("Windows", "AMD64", ".zip"),
 )
 
-_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
-_SUMS_LINE = re.compile(r"([0-9a-f]{64})  ([A-Za-z0-9._-]+)")
+VERSION_PATTERN = r"[0-9]+\.[0-9]+\.[0-9]+"
+DIGEST_PATTERN = r"[0-9a-f]{64}"
+
+_VERSION = re.compile(VERSION_PATTERN)
+_SUMS_LINE = re.compile(f"({DIGEST_PATTERN})  ([A-Za-z0-9._-]+)")
 
 
 class SumsError(ValueError):
