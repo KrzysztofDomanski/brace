@@ -26,7 +26,7 @@ irm https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.ps1 |
 
 This downloads the latest Windows zip, checks it against `SHA256SUMS`, installs `brace.exe` to `%LOCALAPPDATA%\Programs\brace\bin` and adds that folder to your user `PATH`. It needs no admin rights. `brace` works in the same PowerShell window straight away; terminals that were already open need to be reopened.
 
-Homebrew, on macOS (Apple Silicon) or Linux (x86_64):
+Homebrew, on an Apple Silicon Mac with macOS 13 (Ventura) or newer, or on Linux (x86_64):
 
 ```sh
 brew install KrzysztofDomanski/brace/brace
@@ -50,12 +50,12 @@ Run `brace --version` to check the install. To update a script install, run the 
 | System | CPU | Notes |
 |---|---|---|
 | Linux | x86_64 | needs glibc 2.39 or newer: Ubuntu 24.04, Debian 13, Fedora 40 or later. musl systems such as Alpine are not supported |
-| macOS | arm64 (Apple Silicon) | a shell running under Rosetta still gets the arm64 build. Intel Macs are not supported |
+| macOS | arm64 (Apple Silicon) | needs macOS 13 (Ventura) or newer. A shell running under Rosetta still gets the arm64 build. Intel Macs are not supported |
 | Windows | x64 | Windows on ARM64 gets the x64 build, which runs under emulation |
 
 On any other machine the installers stop with a message saying why, before anything is downloaded. On Linux, `install.sh` also stops before downloading if glibc is older than 2.39. `brew install` stops with "arm64 architecture is required" on an Intel Mac. If your machine isn't supported, [build from source](#from-source) instead.
 
-The macOS build is made on GitHub's `macos-latest` runner and sets no minimum macOS version, so it may not run on a macOS version older than the one that runner uses. Both installers run the new binary before they install it, so a machine that cannot run it gets an error and keeps any copy it already had.
+macOS builds from 0.1.1 on need macOS 13 (Ventura) or newer. The 0.1.0 build needs macOS 26, because it was made without a minimum macOS version. Both installers run the new binary before they install it, so a machine that cannot run it gets an error and keeps any copy it already had.
 
 ### Installer settings
 
@@ -109,18 +109,18 @@ Run as a file, it exits with status 1 on failure. Through `iex` it throws an err
 Each `v*` tag on GitHub has archives for Linux (x86_64), macOS (Apple Silicon) and Windows (x64). Unpack one and put its `bin/` folder on your `PATH`:
 
 ```sh
-tar xzf brace-0.1.0-Linux-x86_64.tar.gz
-export PATH="$PWD/brace-0.1.0-Linux-x86_64/bin:$PATH"
+tar xzf brace-0.1.1-Linux-x86_64.tar.gz
+export PATH="$PWD/brace-0.1.1-Linux-x86_64/bin:$PATH"
 brace --version
 ```
 
-The other archives are `brace-0.1.0-Darwin-arm64.tar.gz` and `brace-0.1.0-Windows-AMD64.zip`; on Windows, unzip it and add its `bin` folder to your user `PATH` (search the Start menu for "Edit environment variables for your account").
+The other archives are `brace-0.1.1-Darwin-arm64.tar.gz` and `brace-0.1.1-Windows-AMD64.zip`; on Windows, unzip it and add its `bin` folder to your user `PATH` (search the Start menu for "Edit environment variables for your account").
 
 To check an archive, download `SHA256SUMS` from the same release page into the same folder, then run one of these there:
 
 - Linux: `sha256sum -c --ignore-missing SHA256SUMS`
 - macOS: `shasum -a 256 -c --ignore-missing SHA256SUMS`
-- Windows: `Get-FileHash brace-0.1.0-Windows-AMD64.zip`, then compare the hash it prints with the zip's line in `SHA256SUMS`. `Get-FileHash` prints the hash in upper case and `SHA256SUMS` in lower case.
+- Windows: `Get-FileHash brace-0.1.1-Windows-AMD64.zip`, then compare the hash it prints with the zip's line in `SHA256SUMS`. `Get-FileHash` prints the hash in upper case and `SHA256SUMS` in lower case.
 
 The Linux binary links libstdc++ statically but needs glibc 2.39 or newer. The Windows binary links the C runtime statically. Each archive holds `bin/brace` (`bin/brace.exe` on Windows) and this README in `share/doc/brace/`.
 
@@ -133,7 +133,7 @@ cmake --preset dist
 cmake --build --preset dist
 ```
 
-The binary is `build/dist/bin/brace` (`brace.exe` on Windows). Copy it to a folder on your `PATH`, or run `cpack --preset dist` to package it as a ZIP (and a `.tar.gz` on Linux and macOS) in `build/dist`. Release builds also link the C++ runtime statically: `-DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc"` on Linux, `-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded` on Windows.
+The binary is `build/dist/bin/brace` (`brace.exe` on Windows). Copy it to a folder on your `PATH`, or run `cpack --preset dist` to package it as a ZIP (and a `.tar.gz` on Linux and macOS) in `build/dist`. Release builds also link the C++ runtime statically: `-DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc"` on Linux, `-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded` on Windows. On macOS they set `-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0`; without it the binary needs the build machine's macOS version or newer.
 
 ### What brace needs at run time
 
@@ -248,7 +248,7 @@ Global options work before or after the command:
 | Option | Effect |
 |---|---|
 | `--help`, `-h` | Help for brace or for one command (`brace add --help`), with an example |
-| `--version` | Prints `brace 0.1.0` |
+| `--version` | Prints `brace 0.1.1` |
 | `-q`, `--quiet` | Do not print the `> command` lines |
 | `--dry-run` | Print the commands brace would run and the files it would write, and do neither |
 
@@ -589,7 +589,7 @@ On Windows, `install-sh` runs inside WSL, in the `Ubuntu-24.04` distribution unl
 
 ### Releasing
 
-Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml`, which builds the `dist` preset on the three systems, checks that the tag matches `project(VERSION)` and `brace --version`, and attaches the CPack archives and a `SHA256SUMS` file to a GitHub release. The Homebrew tap ([KrzysztofDomanski/homebrew-brace](https://github.com/KrzysztofDomanski/homebrew-brace)) and the Scoop bucket ([KrzysztofDomanski/scoop-brace](https://github.com/KrzysztofDomanski/scoop-brace)) are updated by hand afterwards. To release version X.Y.Z:
+Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml`, which builds the `dist` preset on the three systems, checks that the tag matches `project(VERSION)` and `brace --version`, checks that the macOS binary's minimum macOS version is 13.0, and attaches the CPack archives and a `SHA256SUMS` file to a GitHub release. The Homebrew tap ([KrzysztofDomanski/homebrew-brace](https://github.com/KrzysztofDomanski/homebrew-brace)) and the Scoop bucket ([KrzysztofDomanski/scoop-brace](https://github.com/KrzysztofDomanski/scoop-brace)) are updated by hand afterwards. To release version X.Y.Z:
 
 1. Set the version in `project(VERSION)` in `CMakeLists.txt` and in `brace.toml`, commit, push `main` and wait for CI to pass.
 2. Create the annotated tag with `git tag -a vX.Y.Z -m "brace X.Y.Z"` and push it to `origin`. Follow the release run with `gh run watch`.

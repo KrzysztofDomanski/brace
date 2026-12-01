@@ -12,6 +12,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
+# Oldest macOS the binary runs on. Without it, the minimum is the runner SDK's
+# macOS version. No libc++ feature brace uses needs newer than 13.0. Use the
+# X.Y form, because the minos check compares it as a string. Keep in step with
+# ci.yml.
+env:
+  MACOSX_DEPLOYMENT_TARGET: "13.0"
+
 jobs:
   package:
     name: package (${{ matrix.os }})
@@ -62,12 +69,22 @@ jobs:
         run: cmake --preset dist -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc"
       - name: Configure (macOS)
         if: runner.os == 'macOS'
-        run: cmake --preset dist
+        run: cmake --preset dist -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET"
       - name: Configure (Windows, static CRT)
         if: runner.os == 'Windows'
         run: cmake --preset dist -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
       - name: Build
         run: cmake --build --preset dist
+      # minos in LC_BUILD_VERSION is the oldest macOS that starts the binary.
+      # If the target is lost, it silently becomes the runner's own version.
+      - name: Check the minimum macOS version of brace
+        if: runner.os == 'macOS'
+        run: |
+          minos="$(otool -l build/dist/bin/brace | awk '$1 == "minos" { print $2 }')"
+          if [ "$minos" != "$MACOSX_DEPLOYMENT_TARGET" ]; then
+            echo "error: build/dist/bin/brace has minos '$minos', expected $MACOSX_DEPLOYMENT_TARGET; check CMAKE_OSX_DEPLOYMENT_TARGET in the macOS configure step" >&2
+            exit 1
+          fi
       - name: Unit tests
         run: ctest --preset dist -LE integration
       - name: Check the tag matches brace --version

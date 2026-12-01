@@ -32,6 +32,10 @@ jobs:
     timeout-minutes: 60
     env:
       CXX: ${{ matrix.cxx }}
+      # Same minimum macOS as release.yml, so a libc++ feature newer than that
+      # fails here rather than in the release run. CMake and Apple clang read
+      # it on macOS; the Linux and Windows legs ignore it.
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
