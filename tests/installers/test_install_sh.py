@@ -2076,6 +2076,35 @@ class HomeLinkAndTimeoutEdgeTest(InstallerTestCase):
                 self.assertEqual(server.requests.count(sums), 1)
 
 
+class TempFolderTest(InstallerTestCase):
+    def test_a_tmpdir_that_cannot_hold_a_folder_names_tmpdir_and_downloads_nothing(self):
+        # The README says the error names the variable to set to a writable folder.
+        for shell in SHELLS:
+            with self.scenario(shell) as (box, server):
+                missing = box.root / "no-such-folder"
+
+                result = box.run(shell, server.base_url, TMPDIR=str(missing))
+
+                self.assertEqual(result.returncode, 1)
+                expected = (
+                    f"error: could not create a temporary folder in {missing}; "
+                    "set TMPDIR to a writable folder"
+                )
+                self.assertEqual(result.last_error, expected)
+                self.assertEqual(server.requests, [])
+                self.assertFalse(box.binary.exists())
+                self.assertFalse(missing.exists())
+
+    def test_the_temporary_folder_is_removed_after_an_install(self):
+        for shell in SHELLS:
+            with self.scenario(shell) as (box, server):
+                result = box.run(shell, server.base_url)
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assert_installed(box, LATEST)
+                self.assertEqual(list(box.tmp.iterdir()), [])
+
+
 class TruncationEveryLineTest(InstallerTestCase):
     def test_a_script_cut_at_any_line_runs_nothing(self):
         last_line = SCRIPT.rstrip(b"\n").rfind(b"\n") + 1

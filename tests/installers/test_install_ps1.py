@@ -414,6 +414,36 @@ class FailedInstallTest(InstallPs1Test):
         self.assertEqual(server.requests, [])
         self.assert_nothing_installed()
 
+    def test_unset_tmp_falls_back_to_temp(self):
+        # The README says install.ps1 works under TMP, or TEMP when TMP is not set.
+        # The error names the folder it tried, which proves TEMP was the one used.
+        blocker = self.root / "temp-not-a-folder"
+        blocker.write_bytes(b"")
+        with serve_releases(NEW_VERSION) as server:
+            result = self.run_file(server, TMP=None, TEMP=str(blocker))
+
+        self.assertEqual(result.returncode, 1, msg=result.stdout)
+        errors = self.error_lines(result)
+        self.assertEqual(len(errors), 1, msg=result.stderr)
+        self.assertRegex(
+            errors[0],
+            r"\Aerror: could not create the temporary folder "
+            + re.escape(str(blocker))
+            + r"\\brace-install-[0-9a-f-]+: .+[^.]; set TMP to a writable folder\Z",
+        )
+        self.assertEqual(server.requests, [])
+        self.assert_nothing_installed()
+
+    def test_unset_tmp_installs_under_temp_and_removes_the_folder(self):
+        temp = self.root / "temp-only"
+        temp.mkdir()
+        with serve_releases(NEW_VERSION) as server:
+            result = self.run_file(server, TMP=None, TEMP=str(temp))
+
+        self.assert_succeeded(result)
+        self.assertEqual(self.run_installed(), "brace 0.2.0")
+        self.assertEqual(list(temp.iterdir()), [])
+
     def test_temp_folder_on_a_missing_drive_asks_for_another_tmp_and_restores_tls(self):
         temp = rf"{missing_drive()}\no-such-drive"
         command = (
@@ -522,6 +552,19 @@ class FailedInstallTest(InstallPs1Test):
         self.assert_succeeded(result)
         self.assertEqual(self.run_installed(install_dir / "brace.exe"), "brace 0.2.0")
         self.assertEqual(sorted(entry.name for entry in install_dir.iterdir()), ["brace.exe"])
+        expected_path = f"{SCRATCH_PATH};{install_dir}"
+        self.assertEqual(self.scratch_path(), (expected_path, winreg.REG_EXPAND_SZ))
+
+    def test_relative_brace_install_dir_is_resolved_against_the_current_folder(self):
+        # The README says install.ps1 resolves a relative BRACE_INSTALL_DIR against the
+        # current folder, and the user PATH must get the full path, not the relative one.
+        install_dir = self.root / "relative" / "bin"
+        with serve_releases(NEW_VERSION) as server:
+            result = self.run_file(server, BRACE_INSTALL_DIR=r"relative\bin")
+
+        self.assert_succeeded(result)
+        self.assertEqual(self.run_installed(install_dir / "brace.exe"), "brace 0.2.0")
+        self.assertIn(f"Installed brace 0.2.0 to {install_dir / 'brace.exe'}", result.stdout)
         expected_path = f"{SCRATCH_PATH};{install_dir}"
         self.assertEqual(self.scratch_path(), (expected_path, winreg.REG_EXPAND_SZ))
 
