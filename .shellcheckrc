@@ -1,0 +1,4 @@
+# Optional checks on top of the defaults, for install.sh and any other sh script.
+enable=avoid-nullary-conditions
+enable=deprecate-which
+enable=quote-safe-variables
