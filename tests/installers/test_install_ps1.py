@@ -38,6 +38,11 @@ SCRATCH_PATH = r"%USERPROFILE%\bin;C:\Tools"
 RUN_TIMEOUT_SECONDS = 120
 # Every test serves over http, so each run that reaches the download base warns about it on stderr.
 HTTP_WARNING = re.compile(r"warning: http://\S+ is plain http; use it only for tests")
+# PowerShell 7.4 and later map a Temp: drive to TMP as they start, and print this before the
+# first line of any script when TMP is not a folder. The installer cannot prevent it.
+PWSH_TEMP_DRIVE_ERROR = re.compile(
+    r'The specified drive root ".+\\" either does not exist, or it is not a folder\.'
+)
 CATCH_AND_EXIT_3 = (
     "try { {iex} } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 3 }"
 )
@@ -213,12 +218,22 @@ class InstallPs1Test(unittest.TestCase):
         self.assertEqual(result.returncode, 0, msg=output)
 
     def error_lines(self, result):
+        """The installer's stderr lines, without the http warning or pwsh's startup error."""
         lines = result.stderr.strip().splitlines()
+        if lines and PWSH_TEMP_DRIVE_ERROR.fullmatch(lines[0]):
+            lines = lines[1:]
         return [line for line in lines if not HTTP_WARNING.fullmatch(line)]
 
     def assert_failed_with(self, result, message):
         self.assertEqual(result.returncode, 1, msg=result.stdout)
         self.assertEqual(self.error_lines(result), [message])
+
+    def assert_same_absolute_path(self, printed, expected):
+        # The test folder may be an 8.3 short path such as C:\Users\RUNNER~1. Windows
+        # PowerShell resolves a relative folder against it as given, PowerShell 7 in long
+        # form, so both sides are compared in long form.
+        self.assertTrue(Path(printed).is_absolute(), msg=printed)
+        self.assertEqual(os.path.realpath(printed), os.path.realpath(expected))
 
     def assert_nothing_installed(self):
         self.assertFalse(self.install_dir.exists())
@@ -483,6 +498,26 @@ class FailedInstallTest(InstallPs1Test):
         self.assertEqual(server.requests, [])
         self.assert_nothing_installed()
 
+    def test_tmp_named_like_the_pwsh_startup_error_still_gives_one_installer_error(self):
+        # The folder name holds the text of pwsh's startup line, so the filter in error_lines
+        # would also drop the installer's own line if it matched on that text alone.
+        blocker = self.root / "The specified drive root either does not exist, or it is not a folder x"
+        blocker.write_bytes(b"")
+        with serve_releases(NEW_VERSION) as server:
+            result = self.run_file(server, TMP=str(blocker), TEMP=str(blocker))
+
+        self.assertEqual(result.returncode, 1, msg=result.stdout)
+        errors = self.error_lines(result)
+        self.assertEqual(len(errors), 1, msg=result.stderr)
+        self.assertRegex(
+            errors[0],
+            r"\Aerror: could not create the temporary folder "
+            + re.escape(str(blocker))
+            + r"\\brace-install-[0-9a-f-]+: .+[^.]; set TMP to a writable folder\Z",
+        )
+        self.assertEqual(server.requests, [])
+        self.assert_nothing_installed()
+
     def test_iex_with_characters_windows_refuses_in_tmp_throws_the_tmp_message_and_keeps_tls(self):
         command = (
             SET_PROBE_TMP
@@ -564,9 +599,13 @@ class FailedInstallTest(InstallPs1Test):
 
         self.assert_succeeded(result)
         self.assertEqual(self.run_installed(install_dir / "brace.exe"), "brace 0.2.0")
-        self.assertIn(f"Installed brace 0.2.0 to {install_dir / 'brace.exe'}", result.stdout)
-        expected_path = f"{SCRATCH_PATH};{install_dir}"
-        self.assertEqual(self.scratch_path(), (expected_path, winreg.REG_EXPAND_SZ))
+        installed = re.search(r"^Installed brace 0\.2\.0 to (.+)$", result.stdout, re.MULTILINE)
+        self.assertIsNotNone(installed, msg=result.stdout)
+        self.assert_same_absolute_path(installed[1], install_dir / "brace.exe")
+        path_value, kind = self.scratch_path()
+        kept, _, added = path_value.rpartition(";")
+        self.assertEqual((kept, kind), (SCRATCH_PATH, winreg.REG_EXPAND_SZ))
+        self.assert_same_absolute_path(added, install_dir)
 
     def test_missing_archive_of_a_released_version_is_an_http_error_not_a_missing_version(self):
         archive_url_path = f"{URL_PREFIX}/download/v{NEW_VERSION}/{NEW_ASSET}"
@@ -1445,6 +1484,42 @@ class LargeArchiveTest(InstallPs1Test):
         self.assert_succeeded(result)
         self.assertEqual(self.run_installed(), "brace 0.2.0")
         self.assertEqual(self.leftover_install_folders(), [])
+
+
+class ErrorLinesFilterTest(unittest.TestCase):
+    """error_lines drops pwsh's startup line only where pwsh prints it, so it hides no other line."""
+
+    STARTUP = r'The specified drive root "C:\t\not-a-folder\" either does not exist, or it is not a folder.'
+    INSTALLER = r"error: could not create the temporary folder C:\t\not-a-folder\brace-install-1: x"
+
+    def error_lines(self, stderr):
+        result = subprocess.CompletedProcess([], 1, stdout="", stderr=stderr)
+        return InstallPs1Test.error_lines(self, result)
+
+    def test_drops_the_startup_line_when_it_comes_first(self):
+        self.assertEqual(self.error_lines(f"{self.STARTUP}\n{self.INSTALLER}\n"), [self.INSTALLER])
+
+    def test_keeps_the_startup_text_when_it_comes_after_another_line(self):
+        stderr = f"{self.INSTALLER}\n{self.STARTUP}\n"
+
+        self.assertEqual(self.error_lines(stderr), [self.INSTALLER, self.STARTUP])
+
+    def test_drops_only_one_of_two_startup_lines(self):
+        stderr = f"{self.STARTUP}\n{self.STARTUP}\n{self.INSTALLER}\n"
+
+        self.assertEqual(self.error_lines(stderr), [self.STARTUP, self.INSTALLER])
+
+    def test_keeps_a_first_line_that_only_contains_the_startup_text(self):
+        for line in (
+            "New-Item: " + self.STARTUP,
+            self.STARTUP + " Extra",
+            'The specified drive root "C:\\t\\not-a-folder" either does not exist, or it is not a folder.',
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(self.error_lines(f"{line}\n{self.INSTALLER}\n"), [line, self.INSTALLER])
+
+    def test_an_empty_stderr_gives_no_lines(self):
+        self.assertEqual(self.error_lines(""), [])
 
 
 class ScriptFileTest(unittest.TestCase):

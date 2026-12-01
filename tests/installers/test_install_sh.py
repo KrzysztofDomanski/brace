@@ -135,6 +135,27 @@ def fake_sysctl(arm64):
     return f'#!/bin/sh\n[ "$*" = "-n hw.optional.arm64" ] && echo {arm64}\n'
 
 
+def bsd_chmod():
+    """A chmod that reads its arguments as macOS chmod does, then runs the real one.
+
+    BSD chmod reads options only up to the mode, so a later -- is a file name that
+    does not exist. GNU chmod skips it, which hid the difference on Linux.
+    """
+    real_chmod = shutil.which("chmod", path=SYSTEM_PATH)
+    return (
+        "#!/bin/sh\n"
+        "mode_seen=\n"
+        'for arg in "$@"; do\n'
+        '    if [ -n "$mode_seen" ] && [ "$arg" = -- ]; then\n'
+        "        echo 'chmod: --: No such file or directory' >&2\n"
+        "        exit 1\n"
+        "    fi\n"
+        "    case $arg in -*) ;; *) mode_seen=1 ;; esac\n"
+        "done\n"
+        f'exec {shlex.quote(real_chmod)} "$@"\n'
+    )
+
+
 def release_with_binary(version, binary):
     """The release for `version` whose host archive holds `binary`, with SHA256SUMS to match."""
     files = {n: d for n, d in make_release(version).files.items() if n != release_assets.SUMS_NAME}
@@ -859,6 +880,36 @@ class ToolTest(InstallerTestCase):
 
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assert_installed(box, LATEST)
+
+    def test_installs_with_a_chmod_that_reads_options_as_bsd_does(self):
+        for shell in SHELLS:
+            with self.scenario(shell) as (box, server):
+                tools = box.tool_folder(fakes={"chmod": bsd_chmod()})
+
+                result = box.run(shell, server.base_url, PATH=str(tools))
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assert_installed(box, LATEST)
+
+    def test_installs_when_every_gnu_tool_stops_reading_options_at_the_first_operand(self):
+        # POSIXLY_CORRECT makes GNU tools read options as BSD and busybox do, up to the first
+        # operand only, so an option or -- after an operand fails on Linux as it would on macOS.
+        # The startup file lacks a final newline, so the run reaches tail -c 1; the second run
+        # reaches grep -Fqx on the line the first one wrote, and mv -f over the first binary.
+        for shell in SHELLS:
+            with self.scenario(shell) as (box, server):
+                (box.home / ".bashrc").write_text("alias ll='ls -l'", encoding="utf-8")
+
+                first = box.run(shell, server.base_url, POSIXLY_CORRECT="1")
+                second = box.run(shell, server.base_url, POSIXLY_CORRECT="1")
+
+                # A tool that fails inside $(...) or a condition shows only on stderr.
+                warning = f"warning: {server.base_url} is plain http; use it only for tests\n"
+                self.assertEqual((first.returncode, first.stderr), (0, warning))
+                self.assertEqual((second.returncode, second.stderr), (0, warning))
+                self.assert_installed(box, LATEST)
+                expected = f"alias ll='ls -l'\n{HOME_LINE}\n"
+                self.assertEqual((box.home / ".bashrc").read_text(encoding="utf-8"), expected)
 
 
 class NewBinaryCheckTest(InstallerTestCase):

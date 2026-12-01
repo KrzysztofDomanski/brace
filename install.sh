@@ -224,8 +224,7 @@ allows_every_url() { ! printf '%s\n' "$1" | grep -Eivq "$allowed_url_pattern"; }
 show_wget_error() {
     reason=$(grep -Ei '^wget:|error|failed|unable' "$1" 2>/dev/null | tail -n 1 |
         sed 's/^wget: //' | tr -d '[:cntrl:]')
-    [ -z "$reason" ] || printf 'wget: %s
-' "$reason" >&2
+    [ -z "$reason" ] || printf 'wget: %s\n' "$reason" >&2
 }
 
 fail_redirect() { fail "$1 redirected to an address that is not https, so the download was refused"; }
@@ -332,7 +331,9 @@ install_binary() {
     mkdir -p -- "$2" || fail "could not create $2"
     staged=$(mktemp "$2/.brace.new.XXXXXX") || fail "could not create a file in $2"
     cat -- "$1" >"$staged" || fail "could not write $staged"
-    chmod 755 -- "$staged" || fail "could not make $staged executable"
+    # No -- here: BSD chmod stops reading options at the mode and takes a later -- as a
+    # file name. $staged starts with /, because install_folder accepts only absolute paths.
+    chmod 755 "$staged" || fail "could not make $staged executable"
     mv -f -- "$staged" "$2/brace" || fail "could not replace $2/brace"
     staged=
 }
