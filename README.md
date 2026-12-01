@@ -6,7 +6,105 @@ brace is not a package manager: it does not resolve, download or lock dependenci
 
 ## Install
 
-### Release binaries
+### Install with one command
+
+Linux and macOS:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.sh | sh
+```
+
+This downloads the latest release archive for your machine, checks it against the release's `SHA256SUMS`, and installs `brace` to `~/.local/bin`. If that folder is not on your `PATH`, it adds one line to your shell's startup file (two files for bash on macOS) and tells you which files it changed.
+
+It needs curl or GNU wget 1.16 or newer, plus sha256sum or shasum. BusyBox wget and wget2 don't work, so install curl if that is all you have. `install.sh` refuses a download that redirects to an address that is not `https://`.
+
+Windows, in Windows PowerShell 5.1 or PowerShell 7:
+
+```powershell
+irm https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.ps1 | iex
+```
+
+This downloads the latest Windows zip, checks it against `SHA256SUMS`, installs `brace.exe` to `%LOCALAPPDATA%\Programs\brace\bin` and adds that folder to your user `PATH`. It needs no admin rights. `brace` works in the same PowerShell window straight away; terminals that were already open need to be reopened.
+
+Homebrew, on macOS (Apple Silicon) or Linux (x86_64):
+
+```sh
+brew install KrzysztofDomanski/brace/brace
+```
+
+The formula downloads the release archive and Homebrew checks it against the formula's sha256, which is copied from the release's `SHA256SUMS`. Update with `brew upgrade brace`.
+
+Scoop, on Windows:
+
+```powershell
+scoop bucket add brace https://github.com/KrzysztofDomanski/scoop-brace
+scoop install brace
+```
+
+Scoop checks the zip against the manifest's hash, which is copied from the release's `SHA256SUMS`, and puts `brace` on your `PATH` through its shims. Update with `scoop update brace`.
+
+Run `brace --version` to check the install. To update a script install, run the same command again. It replaces the old copy with the latest release.
+
+### Supported platforms
+
+| System | CPU | Notes |
+|---|---|---|
+| Linux | x86_64 | needs glibc 2.39 or newer: Ubuntu 24.04, Debian 13, Fedora 40 or later. musl systems such as Alpine are not supported |
+| macOS | arm64 (Apple Silicon) | a shell running under Rosetta still gets the arm64 build. Intel Macs are not supported |
+| Windows | x64 | Windows on ARM64 gets the x64 build, which runs under emulation |
+
+On any other machine the installers stop with a message saying why, before anything is downloaded. On Linux, `install.sh` also stops before downloading if glibc is older than 2.39. `brew install` stops with "arm64 architecture is required" on an Intel Mac. If your machine isn't supported, [build from source](#from-source) instead.
+
+The macOS build is made on GitHub's `macos-latest` runner and sets no minimum macOS version, so it may not run on a macOS version older than the one that runner uses. Both installers run the new binary before they install it, so a machine that cannot run it gets an error and keeps any copy it already had.
+
+### Installer settings
+
+Both installers read these environment variables:
+
+| Variable | Effect |
+|---|---|
+| `BRACE_VERSION` | Version to install, as `0.1.0` or `v0.1.0`. Default: the latest release |
+| `BRACE_INSTALL_DIR` | Folder for the binary. Default: `~/.local/bin` for `install.sh` and `%LOCALAPPDATA%\Programs\brace\bin` for `install.ps1`. `install.sh` needs an absolute path. `install.ps1` resolves a relative path against the current folder, and refuses a path containing `;` or `%`, which the user `PATH` cannot hold |
+| `BRACE_NO_MODIFY_PATH` | Set to `1` to leave `PATH` and the startup files alone. `install.sh` then prints the line to add yourself, and `install.ps1` the folder to add to your user `PATH` |
+| `BRACE_DOWNLOAD_BASE` | Download from a mirror instead of `https://github.com/KrzysztofDomanski/brace/releases`. Use only a mirror you trust, because `SHA256SUMS` comes from it too. It needs the same layout: `<base>/latest` redirects to a URL ending in `/tag/v<version>`, and assets live at `<base>/download/v<version>/<asset>`. The URL must start with `https://`. Plain `http://` works with a warning and is meant for tests |
+
+For example:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.sh | BRACE_VERSION=0.1.0 sh
+```
+
+```powershell
+$env:BRACE_VERSION = '0.1.0'; irm https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.ps1 | iex
+```
+
+`install.sh` picks the startup file from your login shell (`$SHELL`): `~/.bashrc` for bash (plus `~/.bash_profile` on macOS), `${ZDOTDIR:-$HOME}/.zshrc` for zsh, `~/.config/fish/conf.d/brace.fish` for fish (under `$XDG_CONFIG_HOME` when that is set), and `~/.profile` for any other shell. The line it adds ends with `# added by the brace installer`, for example:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH" # added by the brace installer
+```
+
+Running it again does not add a second line, and it changes no file when the folder is already on `PATH`.
+
+Both installers download into a temporary folder and delete it when they finish: `install.sh` under `TMPDIR` (default `/tmp`), `install.ps1` under `TMP`, or `TEMP` when `TMP` is not set.
+
+To read `install.ps1` before running it, download it and run it as a file. Windows' execution policy may refuse to run an unsigned script file, so pass `-ExecutionPolicy Bypass` for this one run:
+
+```powershell
+irm https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+Run as a file, it exits with status 1 on failure. Through `iex` it throws an error instead, so your PowerShell window stays open. A file run that changes your user `PATH` tells you to open a new terminal, because it ran in a separate `powershell` process and cannot update the window you started it from.
+
+### Uninstall
+
+- **`install.sh`:** delete `~/.local/bin/brace` (or the binary in your `BRACE_INSTALL_DIR`), then delete the line ending in `# added by the brace installer` from your shell's startup file (see the list under "Installer settings"). For fish, that line is in `brace.fish`; delete the file only if nothing else is in it.
+- **`install.ps1`:** with the default folder, delete the folder `%LOCALAPPDATA%\Programs\brace`. If you set `BRACE_INSTALL_DIR`, delete only `brace.exe` from that folder. Then remove the install folder from your user `PATH`: search the Start menu for "Edit environment variables for your account", select `Path` under your user variables, and delete the install folder's entry. The installer writes the full path, such as `C:\Users\<you>\AppData\Local\Programs\brace\bin`, or the full path of your `BRACE_INSTALL_DIR`. Keep a `BRACE_INSTALL_DIR` entry if other programs in that folder need it.
+- **Homebrew:** `brew uninstall brace`, then `brew untap KrzysztofDomanski/brace`.
+- **Scoop:** `scoop uninstall brace`, then `scoop bucket rm brace`.
+
+### Manual download
 
 Each `v*` tag on GitHub has archives for Linux (x86_64), macOS (Apple Silicon) and Windows (x64). Unpack one and put its `bin/` folder on your `PATH`:
 
@@ -16,9 +114,15 @@ export PATH="$PWD/brace-0.1.0-Linux-x86_64/bin:$PATH"
 brace --version
 ```
 
-The other archives are `brace-0.1.0-Darwin-arm64.tar.gz` and `brace-0.1.0-Windows-AMD64.zip`; on Windows, unzip it and add its `bin` folder to `PATH` in the system settings. Each release also has a `SHA256SUMS` file; with GNU coreutils, `sha256sum -c --ignore-missing SHA256SUMS` in the download folder checks the archives you downloaded.
+The other archives are `brace-0.1.0-Darwin-arm64.tar.gz` and `brace-0.1.0-Windows-AMD64.zip`; on Windows, unzip it and add its `bin` folder to your user `PATH` (search the Start menu for "Edit environment variables for your account").
 
-The Linux binary links libstdc++ statically but needs glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40 or later). The Windows binary links the C runtime statically. Each archive holds `bin/brace` (`bin/brace.exe` on Windows) and this README in `share/doc/brace/`.
+To check an archive, download `SHA256SUMS` from the same release page into the same folder, then run one of these there:
+
+- Linux: `sha256sum -c --ignore-missing SHA256SUMS`
+- macOS: `shasum -a 256 -c --ignore-missing SHA256SUMS`
+- Windows: `Get-FileHash brace-0.1.0-Windows-AMD64.zip`, then compare the hash it prints with the zip's line in `SHA256SUMS`. `Get-FileHash` prints the hash in upper case and `SHA256SUMS` in lower case.
+
+The Linux binary links libstdc++ statically but needs glibc 2.39 or newer. The Windows binary links the C runtime statically. Each archive holds `bin/brace` (`bin/brace.exe` on Windows) and this README in `share/doc/brace/`.
 
 ### From source
 
@@ -452,7 +556,7 @@ Errors are one line starting with `error:`, and say what to do next where brace 
 
 ## Working on brace
 
-brace's repository is itself a brace workspace: `libs/bracelib` holds the workspace model, templates, file generation, process running and the commands; `apps/brace` is the command line (CLI11) on top of it. `cmake/` has the same helper modules brace generates into new workspaces, and `scripts/` the format and lint checks. Templates live in `libs/bracelib/templates/` and are compiled into the binary, so brace needs no data files at run time.
+brace's repository is itself a brace workspace: `libs/bracelib` holds the workspace model, templates, file generation, process running and the commands; `apps/brace` is the command line (CLI11) on top of it. `cmake/` has the same helper modules brace generates into new workspaces, and `scripts/` the format, lint and test scripts and the package updater. `install.sh` and `install.ps1` at the root are the installers. Templates live in `libs/bracelib/templates/` and are compiled into the binary, so brace needs no data files at run time.
 
 Before sending a change, run the same checks CI runs:
 
@@ -468,4 +572,33 @@ ctest --preset asan -LE integration                       # unit tests under ASa
 
 CI installs its exact clang-format with `python -m pip install --require-hashes -r scripts/clang-format-requirements.txt`. `BRACE_CLANG_FORMAT` and `BRACE_CLANG_TIDY` pick the tools for the scripts too. The integration tests skip with a message when no C++ compiler or no Ninja is found. On Linux, `ctest --preset dev --test-dir build/dev -T memcheck -LE "integration|cmake-script"` runs the unit tests under Valgrind. The fmt and lint scenarios compare generated files with LLVM 22 output, so they skip when the clang-format or clang-tidy they find is another major version.
 
-CI (`.github/workflows/ci.yml`) builds and tests on Ubuntu with GCC and Clang, macOS with Apple Clang and Windows with MSVC, and runs the format, clang-tidy, ASan and Valgrind jobs. The Ubuntu Clang job installs LLVM 22 so the fmt and lint scenarios run there. Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml`, which builds the `dist` preset on the three systems, checks that the tag matches `project(VERSION)` and `brace --version`, and attaches the CPack archives and a `SHA256SUMS` file to a GitHub release. Bump `project(VERSION)` in `CMakeLists.txt` before tagging.
+CI (`.github/workflows/ci.yml`) builds and tests on Ubuntu with GCC and Clang, macOS with Apple Clang and Windows with MSVC, and runs the format, clang-tidy, ASan and Valgrind jobs. The Ubuntu Clang job installs LLVM 22 so the fmt and lint scenarios run there. CI also runs the packaging tests and shellcheck, the `install.sh` tests on Ubuntu and macOS, the `install.ps1` tests under Windows PowerShell 5.1 and PowerShell 7, and PSScriptAnalyzer over `install.ps1`.
+
+The installers and the packaging script have their own checks:
+
+```sh
+python scripts/run_tests.py packaging      # update_packages.py and the release asset names
+python scripts/run_tests.py install-sh     # install.sh against a fake local release
+python scripts/run_tests.py install-ps1    # install.ps1 against a fake local release; Windows only
+python scripts/lint_shell.py               # shellcheck over every .sh file
+```
+
+The installer tests serve a fake release from a local HTTP server and run each installer in a temporary home and install folder, so they need no network and leave your own setup alone. The `install.ps1` tests use Windows PowerShell 5.1; add `--powershell pwsh` to run them in PowerShell 7.
+
+On Windows, `install-sh` runs inside WSL, in the `Ubuntu-24.04` distribution unless `BRACE_TEST_WSL_DISTRO` names another; install it with `wsl --install -d Ubuntu-24.04`. `BRACE_TEST_SHELLS` lists the shells to run `install.sh` in (default on Linux: `dash bash`, plus `zsh` when it is installed; on macOS: `sh bash zsh`). `lint_shell.py` needs shellcheck, pinned with hashes in `scripts/shellcheck-requirements.txt`: install it with `python -m pip install --user --require-hashes -r scripts/shellcheck-requirements.txt`. A missing tool fails the check with a message saying how to install it; nothing is skipped.
+
+### Releasing
+
+Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml`, which builds the `dist` preset on the three systems, checks that the tag matches `project(VERSION)` and `brace --version`, and attaches the CPack archives and a `SHA256SUMS` file to a GitHub release. The Homebrew tap ([KrzysztofDomanski/homebrew-brace](https://github.com/KrzysztofDomanski/homebrew-brace)) and the Scoop bucket ([KrzysztofDomanski/scoop-brace](https://github.com/KrzysztofDomanski/scoop-brace)) are updated by hand afterwards. To release version X.Y.Z:
+
+1. Set the version in `project(VERSION)` in `CMakeLists.txt` and in `brace.toml`, commit, push `main` and wait for CI to pass.
+2. Create the annotated tag with `git tag -a vX.Y.Z -m "brace X.Y.Z"` and push it to `origin`. Follow the release run with `gh run watch`.
+3. Check that `gh release view vX.Y.Z` lists the five archives and `SHA256SUMS`.
+4. With clones of the tap and the bucket next to brace, run `python scripts/update_packages.py --version X.Y.Z --tap ../homebrew-brace --bucket ../scoop-brace`. It downloads the release's `SHA256SUMS` (or reads the file given with `--sums`) and rewrites the version, URLs and hashes in `Formula/brace.rb` and `bucket/brace.json`. It never runs git; it prints the commands to review and push.
+5. Optionally, try the bucket on Windows before pushing: `scoop bucket add brace C:/path/to/scoop-brace` (give the full path with forward slashes and at least two folders above the clone, because Scoop rejects `C:\src\scoop-brace` and `D:/src/scoop-brace`), `scoop install brace`, `brace --version`, then `scoop uninstall brace` and `scoop bucket rm brace`.
+6. Review the diffs, then commit and push both repos. Each repo's `.github/workflows/tests.yml` then checks the change: the tap's runs `brew style`, `brew audit --strict`, `brew install` and `brew test`, and the bucket's parses the manifest and installs it with Scoop.
+7. Once the release is published, run `gh workflow run verify-install.yml -f version=X.Y.Z`. It installs the latest release, so it passes only when X.Y.Z is the latest release. It installs with `install.sh` on Linux and macOS, with `install.ps1`, Homebrew and Scoop, and checks `brace --version` each time. Its `unsupported-mac` job checks that `install.sh` and `brew install` both refuse an Intel Mac.
+
+## License
+
+brace is released under the MIT license; see [LICENSE](LICENSE).
