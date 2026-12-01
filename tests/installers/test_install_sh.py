@@ -977,16 +977,51 @@ class StartupFileEdgeTest(InstallerTestCase):
                 self.assertEqual(written, HOME_LINE + "\n")
 
     def test_keeps_a_file_that_already_holds_the_line_unchanged(self):
+        # macOS terminals start bash as a login shell, which reads .bash_profile rather than
+        # .bashrc, so there both files must hold the line.
+        cases = {
+            "Linux": (LINUX, [".bashrc"], "{home}/.bashrc"),
+            "macOS": (
+                {"BRACE_TEST_PLATFORM": "Darwin-arm64"},
+                [".bash_profile", ".bashrc"],
+                "{home}/.bashrc and {home}/.bash_profile",
+            ),
+        }
+        text = f"# mine\n{HOME_LINE}\nalias ll='ls -l'".encode()
+        for label, (variables, files, listed) in cases.items():
+            for shell in SHELLS:
+                with self.scenario(shell, platform=label) as (box, server):
+                    for name in files:
+                        (box.home / name).write_bytes(text)
+
+                    result = box.run(shell, server.base_url, SHELL="/bin/bash", **variables)
+
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(box.home_files(), files)
+                    for name in files:
+                        self.assertEqual((box.home / name).read_bytes(), text)
+                    shown = listed.format(home=box.home)
+                    self.assertIn(
+                        f"{shown} already adds {box.install_dir} to PATH\n", result.stdout
+                    )
+
+    def test_on_macos_adds_the_line_only_to_the_bash_file_that_lacks_it(self):
         for shell in SHELLS:
             with self.scenario(shell) as (box, server):
-                text = f"# mine\n{HOME_LINE}\nalias ll='ls -l'"
-                (box.home / ".bashrc").write_text(text, encoding="utf-8")
+                text = f"# mine\n{HOME_LINE}\nalias ll='ls -l'".encode()
+                (box.home / ".bashrc").write_bytes(text)
 
-                result = box.run(shell, server.base_url)
+                result = box.run(
+                    shell, server.base_url, SHELL="/bin/bash", BRACE_TEST_PLATFORM="Darwin-arm64"
+                )
 
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual((box.home / ".bashrc").read_text(encoding="utf-8"), text)
-                self.assertIn(f"already adds {box.install_dir} to PATH\n", result.stdout)
+                self.assertEqual(box.home_files(), [".bash_profile", ".bashrc"])
+                self.assertEqual((box.home / ".bashrc").read_bytes(), text)
+                profile = (box.home / ".bash_profile").read_text(encoding="utf-8")
+                self.assertEqual(profile, HOME_LINE + "\n")
+                added = f"Added {box.install_dir} to PATH in {box.home}/.bash_profile\n"
+                self.assertIn(added, result.stdout)
 
     def test_zsh_without_zdotdir_writes_the_zshrc_in_home(self):
         for shell in SHELLS:

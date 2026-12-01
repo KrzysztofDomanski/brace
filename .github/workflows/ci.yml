@@ -177,7 +177,8 @@ jobs:
           # An empty list keeps the tests' macOS default, sh bash zsh.
           - { os: macos-latest, shells: "" }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    # The macOS leg is the slower one: it took 8 minutes on 2026-12-01, and this is 2.5 times that.
+    timeout-minutes: 20
     env:
       BRACE_TEST_SHELLS: ${{ matrix.shells }}
     steps:
@@ -202,7 +203,9 @@ jobs:
       matrix:
         powershell: [powershell, pwsh]
     runs-on: windows-latest
-    timeout-minutes: 15
+    # Each install takes about 18 s under Windows PowerShell 5.1 against 1.5 s under pwsh,
+    # which puts the 5.1 leg at about 36 minutes; this is about twice that.
+    timeout-minutes: 75
     env:
       POWERSHELL_NAME: ${{ matrix.powershell }}
     steps:
