@@ -146,6 +146,8 @@ constexpr std::array sanitizer_names{
 // CLI11's IsMember check already limits --sanitize to these names; the UsageError only guards
 // against the two lists drifting apart.
 Sanitizer sanitizer_from(std::string_view name) {
+    // An iterator class with MSVC's library and a pointer with libstdc++, so no `auto*`.
+    // NOLINTNEXTLINE(readability-qualified-auto)
     const auto found = std::ranges::find(sanitizer_names, name, &SanitizerName::name);
     if (found == sanitizer_names.end()) {
         throw UsageError("unknown sanitizer `" + std::string(name) +

@@ -83,9 +83,12 @@ void check_member_path_stays_inside(const Member& member) {
 } // namespace
 
 std::string cmake_member_path(const std::filesystem::path& member_path) {
+    // libstdc++ folds repeated separators in the generic form, so `//` is looked for in the native
+    // form as well.
     const std::string path = generic_utf8_from_path(member_path);
     const bool plain = !path.empty() && !member_path.is_absolute() && !path.starts_with('/') &&
                        !path.ends_with('/') && path.find("//") == std::string::npos &&
+                       utf8_from_path(member_path).find("//") == std::string::npos &&
                        std::ranges::all_of(path, is_plain_path_char);
     if (!plain) {
         throw Error("member path " + quoted_excerpt(path, max_quoted_path_length) +

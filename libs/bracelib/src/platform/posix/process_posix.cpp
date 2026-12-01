@@ -68,8 +68,17 @@ public:
     ~SpawnFileActions() { posix_spawn_file_actions_destroy(&actions_); }
 
     void change_directory(const std::filesystem::path& directory) {
-        // The _np form is the one glibc (2.29+), musl and macOS (10.15+) all provide.
+        // The _np form is the one glibc (2.29+), musl and macOS (10.15+) all provide. macOS 26
+        // deprecates it in favour of posix_spawn_file_actions_addchdir, which older macOS and
+        // older glibc lack, so the deprecation warning is silenced here.
+#ifdef __APPLE__
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#endif
         check(posix_spawn_file_actions_addchdir_np(&actions_, directory.c_str()));
+#ifdef __APPLE__
+#pragma clang diagnostic pop
+#endif
     }
     void duplicate(int source, int target) {
         check(posix_spawn_file_actions_adddup2(&actions_, source, target));
@@ -114,7 +123,10 @@ std::vector<std::string> child_environment(const Command& command) {
     }
     for (const auto& [name, value] : command.env) {
         remove_variable(name);
-        entries.push_back(name + '=' + value);
+        std::string entry = name;
+        entry += '=';
+        entry += value;
+        entries.push_back(std::move(entry));
     }
     return entries;
 }
@@ -204,8 +216,8 @@ CapturedOutput SystemProcessRunner::capture(const Command& command) {
     if (::pipe(pipe_ends.data()) != 0) {
         throw_system_error("could not capture the output of `" + command.program + "`", errno);
     }
-    FileDescriptor reader(pipe_ends[0]);
-    FileDescriptor writer(pipe_ends[1]);
+    FileDescriptor reader(std::get<0>(pipe_ends));
+    FileDescriptor writer(std::get<1>(pipe_ends));
 
     // The child keeps only stdout and stderr pointing at the pipe. Its other copies are closed,
     // or the read below would wait for them and never see the end of the output. When brace was

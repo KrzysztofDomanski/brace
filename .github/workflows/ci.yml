@@ -139,6 +139,7 @@ jobs:
       - name: Build
         run: cmake --build --preset dev
       # Tests labelled cmake-script run cmake itself, not brace code, so they
-      # are left out of the memcheck run.
+      # are left out of the memcheck run. ctest -T looks for the build folder's
+      # DartConfiguration.tcl in the current folder unless --test-dir names it.
       - name: Unit tests under Valgrind
-        run: ctest --preset dev -T memcheck -LE "integration|cmake-script" --parallel 4
+        run: ctest --preset dev --test-dir build/dev -T memcheck -LE "integration|cmake-script" --parallel 4

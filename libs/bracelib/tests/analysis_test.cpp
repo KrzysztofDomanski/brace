@@ -226,10 +226,11 @@ TEST(CheckTable, RoundsTimeToTheNearestTenth) {
 }
 
 TEST(MemcheckArguments, RunCtestMemcheckWithValgrindAndItsOptions) {
-    const Lines args = memcheck_arguments("/usr/bin/valgrind");
+    const Lines args = memcheck_arguments("/usr/bin/valgrind", "/ws/build/dev");
 
     EXPECT_EQ(args,
-              (Lines{"-T", "memcheck", "--overwrite",
+              (Lines{"--test-dir", std::filesystem::path("/ws/build/dev").string(), "-T",
+                     "memcheck", "--overwrite",
                      "MemoryCheckCommand=" + std::filesystem::path("/usr/bin/valgrind").string(),
                      "--overwrite",
                      "MemoryCheckCommandOptions=--error-exitcode=1 --leak-check=full "
@@ -457,8 +458,10 @@ TEST(ChooseCoverageTools, APlainGccLeavesTheGcovToGcovr) {
     FakeToolFinder tools;
     tools.add("gcovr", "/usr/bin/gcovr");
     tools.add("gcov-13", "/usr/bin/gcov-13");
+    // A path that does not exist: on a real host /usr/bin/g++ may link to g++-13.
+    const CompilerInfo plain_gcc{.id = "GNU", .path = "/brace-test-missing/bin/g++"};
 
-    EXPECT_TRUE(choose_coverage_tools(gcc, tools).gcov.empty());
+    EXPECT_TRUE(choose_coverage_tools(plain_gcc, tools).gcov.empty());
 }
 
 TEST(ChooseCoverageTools, AVersionedGccWithoutItsGcovLeavesTheGcovToGcovr) {

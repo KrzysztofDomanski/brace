@@ -129,6 +129,12 @@ bool contains(std::string_view text, std::string_view part) noexcept {
     return text.find(part) != std::string_view::npos;
 }
 
+bool all_tests_passed(std::string_view output, int count) {
+    const std::string total = std::to_string(count);
+    return contains(output, "100% tests passed, 0 tests failed out of " + total) ||
+           contains(output, "100% tests passed out of " + total);
+}
+
 std::string_view first_line(std::string_view text) noexcept {
     return text.substr(0, text.find_first_of("\r\n"));
 }

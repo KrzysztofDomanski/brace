@@ -28,7 +28,7 @@ std::string test_preset(const TestRequest& request, const Workspace& workspace) 
 // ctest exits 0 when -R matches nothing, which reads as a passing run.
 void warn_when_no_test_matched(Context& ctx, const Workspace& workspace, std::string_view preset,
                                const TestSelection& selection) {
-    if (count_selected_tests(ctx, workspace, preset, selection) != 0) {
+    if (!selection.filter || count_selected_tests(ctx, workspace, preset, selection) != 0) {
         return;
     }
     const std::string filter = quoted_excerpt(*selection.filter, max_quoted_filter_length);

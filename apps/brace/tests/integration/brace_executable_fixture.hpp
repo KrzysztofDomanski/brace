@@ -67,6 +67,10 @@ private:
 
 [[nodiscard]] bool contains(std::string_view text, std::string_view part) noexcept;
 
+// Whether ctest's summary says all `count` tests passed. The ctest on the GitHub Windows runner
+// leaves ", 0 tests failed" out of the line, so both forms count.
+[[nodiscard]] bool all_tests_passed(std::string_view output, int count);
+
 // `text` up to its first line break, or all of it when there is none.
 [[nodiscard]] std::string_view first_line(std::string_view text) noexcept;
 

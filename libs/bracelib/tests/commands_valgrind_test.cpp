@@ -36,9 +36,11 @@ public:
     fs::path valgrind = fixture.harness.temp.path() / "fake-bin" / "valgrind";
 };
 
-Lines memcheck_ctest_args(const fs::path& valgrind) {
+Lines memcheck_ctest_args(const fs::path& root, const fs::path& valgrind) {
     return {"--preset",
             "dev",
+            "--test-dir",
+            utf8_from_path(root / "build" / "dev"),
             "-T",
             "memcheck",
             "--overwrite",
@@ -71,7 +73,7 @@ TEST(ValgrindCommand, BuildsDevThenRunsTheTestsUnderMemcheck) {
     ASSERT_EQ(commands.size(), 2U);
     EXPECT_EQ(display_command(commands.at(0)), "cmake --build --preset dev");
     EXPECT_EQ(commands.at(1).program, "ctest");
-    EXPECT_EQ(commands.at(1).args, memcheck_ctest_args(test.valgrind));
+    EXPECT_EQ(commands.at(1).args, memcheck_ctest_args(test.fixture.root, test.valgrind));
     EXPECT_EQ(commands.at(1).working_dir, test.fixture.root);
 }
 
@@ -98,7 +100,7 @@ TEST(ValgrindCommand, MemberLimitsTheBuildAndTestsAndArgumentsGoToCtest) {
     ASSERT_EQ(commands.size(), 2U);
     EXPECT_EQ(display_command(commands.at(0)),
               "cmake --build --preset dev --target core core_tests core_example_basic");
-    Lines expected = memcheck_ctest_args(test.valgrind);
+    Lines expected = memcheck_ctest_args(test.fixture.root, test.valgrind);
     expected.insert(expected.begin() + 2, {"-L", "^core$"});
     expected.insert(expected.end(), {"-R", "Add"});
     EXPECT_EQ(commands.at(1).args, expected);

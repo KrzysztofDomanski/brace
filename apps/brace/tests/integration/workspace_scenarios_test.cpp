@@ -20,6 +20,7 @@ namespace fs = std::filesystem;
 
 using brace::CapturedOutput;
 using brace::write_file;
+using brace::integration::all_tests_passed;
 using brace::integration::BraceExecutable;
 using brace::integration::contains;
 using brace::integration::EnvironmentOverrides;
@@ -81,7 +82,7 @@ TEST_F(BraceExecutable, NewAppBuildsRunsAndPassesItsTests) {
     EXPECT_TRUE(succeeded(greeting));
     EXPECT_TRUE(contains(greeting.output, "Hello from demo!")) << greeting.output;
     EXPECT_TRUE(succeeded(test));
-    EXPECT_TRUE(contains(test.output, "100% tests passed, 0 tests failed out of 1")) << test.output;
+    EXPECT_TRUE(all_tests_passed(test.output, 1)) << test.output;
 }
 
 TEST_F(BraceExecutable, NewStaticLibraryBuildsTestsAndRunsItsExample) {
@@ -94,7 +95,7 @@ TEST_F(BraceExecutable, NewStaticLibraryBuildsTestsAndRunsItsExample) {
     const CapturedOutput example = run_brace({"run", "--example", "basic"}, root);
 
     EXPECT_TRUE(succeeded(test));
-    EXPECT_TRUE(contains(test.output, "100% tests passed, 0 tests failed out of 1")) << test.output;
+    EXPECT_TRUE(all_tests_passed(test.output, 1)) << test.output;
     EXPECT_TRUE(succeeded(example));
     EXPECT_TRUE(contains(example.output, "2 + 3 = 5")) << example.output;
 }
@@ -116,7 +117,7 @@ TEST_F(BraceExecutable, NewSharedLibraryLoadsWithoutPathChanges) {
         EXPECT_TRUE(fs::is_regular_file(root / "build/dev/bin/plug_tests.exe"));
     }
     EXPECT_TRUE(succeeded(test));
-    EXPECT_TRUE(contains(test.output, "100% tests passed, 0 tests failed out of 1")) << test.output;
+    EXPECT_TRUE(all_tests_passed(test.output, 1)) << test.output;
     EXPECT_TRUE(succeeded(example));
     EXPECT_TRUE(contains(example.output, "2 + 3 = 5")) << example.output;
 }
@@ -168,8 +169,7 @@ int main() {
     const CapturedOutput run_server = run_brace({"run", "-p", "server"}, root);
 
     EXPECT_TRUE(succeeded(test_all));
-    EXPECT_TRUE(contains(test_all.output, "100% tests passed, 0 tests failed out of 4"))
-        << test_all.output;
+    EXPECT_TRUE(all_tests_passed(test_all.output, 4)) << test_all.output;
     EXPECT_TRUE(contains(test_all.output, "ws.Greet.SaysHelloFromTheGivenName")) << test_all.output;
     EXPECT_TRUE(contains(test_all.output, "core.Add.ReturnsTheSum")) << test_all.output;
     EXPECT_TRUE(contains(test_all.output, "plug.Add.ReturnsTheSum")) << test_all.output;
@@ -180,8 +180,7 @@ int main() {
     EXPECT_FALSE(contains(test_core.output, "ws.Greet")) << test_core.output;
     EXPECT_FALSE(contains(test_core.output, "plug.Add")) << test_core.output;
     EXPECT_FALSE(contains(test_core.output, "server.Greet")) << test_core.output;
-    EXPECT_TRUE(contains(test_core.output, "100% tests passed, 0 tests failed out of 1"))
-        << test_core.output;
+    EXPECT_TRUE(all_tests_passed(test_core.output, 1)) << test_core.output;
     EXPECT_TRUE(succeeded(run_server));
     EXPECT_TRUE(contains(run_server.output, "Hello from server! core::add(2, 3) = 5"))
         << run_server.output;
@@ -305,7 +304,7 @@ TEST_F(BraceExecutable, TestUnderAddressSanitizerPasses) {
     const CapturedOutput test = run_brace({"test", "--sanitize", "address"}, root);
 
     EXPECT_TRUE(succeeded(test));
-    EXPECT_TRUE(contains(test.output, "100% tests passed, 0 tests failed out of 1")) << test.output;
+    EXPECT_TRUE(all_tests_passed(test.output, 1)) << test.output;
 }
 
 } // namespace

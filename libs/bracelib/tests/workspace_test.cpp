@@ -367,8 +367,8 @@ INSTANTIATE_TEST_SUITE_P(LoadWorkspace, UnsafeMemberPath,
                                          UnsafePathCase{"option", "--files=n"},
                                          UnsafePathCase{"inner_option", "libs/-core"},
                                          UnsafePathCase{"response_file", "@libs/core"}),
-                         [](const testing::TestParamInfo<UnsafePathCase>& info) {
-                             return std::string(info.param.name);
+                         [](const testing::TestParamInfo<UnsafePathCase>& param_info) {
+                             return std::string(param_info.param.name);
                          });
 
 TEST(LoadWorkspace, RejectsAMemberPathThatLeadsOutThroughALink) {
@@ -1036,9 +1036,9 @@ TEST(ReadRootFile, RefusesALinkWithoutReadingItsTarget) {
     try {
         (void)brace::read_root_file(temp.path(), "CMakeLists.txt");
         FAIL() << "a linked CMakeLists.txt was read";
-    } catch (const brace::Error& error) {
-        EXPECT_STREQ(error.what(), "CMakeLists.txt in the workspace root is a symbolic link; "
-                                   "replace it with a regular file");
+    } catch (const brace::Error& failure) {
+        EXPECT_STREQ(failure.what(), "CMakeLists.txt in the workspace root is a symbolic link; "
+                                     "replace it with a regular file");
     }
 }
 

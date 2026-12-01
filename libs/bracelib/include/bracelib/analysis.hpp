@@ -70,8 +70,10 @@ check_table(const std::vector<CheckResult>& results);
 // The ctest arguments for a memcheck run with `valgrind`: -T memcheck, plus the Valgrind path and
 // its options (--error-exitcode=1 --leak-check=full --errors-for-leak-kinds=definite) as CTest
 // configuration overrides. Overriding them on the command line means the run works even when the
-// build folder was configured before Valgrind was installed.
-[[nodiscard]] std::vector<std::string> memcheck_arguments(const std::filesystem::path& valgrind);
+// build folder was configured before Valgrind was installed. ctest -T reads DartConfiguration.tcl
+// from the current folder unless --test-dir names the build folder, and --preset does not.
+[[nodiscard]] std::vector<std::string> memcheck_arguments(const std::filesystem::path& valgrind,
+                                                          const std::filesystem::path& build_dir);
 
 // `valgrind <options> <executable> <args...>` with the same options as memcheck_arguments.
 [[nodiscard]] Command valgrind_app_command(const std::filesystem::path& valgrind,

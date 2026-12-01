@@ -66,6 +66,8 @@ std::string join_options() {
 }
 
 CheckKind check_kind_from(std::string_view name) {
+    // An iterator class with MSVC's library and a pointer with libstdc++, so no `auto*`.
+    // NOLINTNEXTLINE(readability-qualified-auto)
     const auto found = std::ranges::find(all_checks, name, check_name);
     if (found == all_checks.end()) {
         throw UsageError("unknown check " + quoted_excerpt(name, max_quoted_length) +
@@ -470,8 +472,10 @@ std::vector<std::vector<std::string>> check_table(const std::vector<CheckResult>
     return rows;
 }
 
-std::vector<std::string> memcheck_arguments(const std::filesystem::path& valgrind) {
-    return {"-T",          "memcheck",
+std::vector<std::string> memcheck_arguments(const std::filesystem::path& valgrind,
+                                            const std::filesystem::path& build_dir) {
+    return {"--test-dir",  utf8_from_path(build_dir),
+            "-T",          "memcheck",
             "--overwrite", "MemoryCheckCommand=" + utf8_from_path(valgrind),
             "--overwrite", "MemoryCheckCommandOptions=" + join_options()};
 }

@@ -1,6 +1,6 @@
 #include "process_environment.hpp"
 
-#if defined(__APPLE__)
+#ifdef __APPLE__
 #include <crt_externs.h>
 #else
 #include <unistd.h>
@@ -18,7 +18,7 @@ namespace brace {
 namespace {
 
 char** environment_pointer() noexcept {
-#if defined(__APPLE__)
+#ifdef __APPLE__
     // macOS does not export `environ` to code outside the main executable.
     return *_NSGetEnviron();
 #else
@@ -30,7 +30,8 @@ char** environment_pointer() noexcept {
 
 std::vector<std::string_view> process_environment() {
     std::vector<std::string_view> entries;
-    for (char** entry = environment_pointer(); entry != nullptr && *entry != nullptr; ++entry) {
+    for (char* const* entry = environment_pointer(); entry != nullptr && *entry != nullptr;
+         ++entry) {
         entries.emplace_back(*entry);
     }
     return entries;

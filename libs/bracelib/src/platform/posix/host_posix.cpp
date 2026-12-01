@@ -3,7 +3,7 @@
 namespace brace {
 
 HostInfo detect_host() noexcept {
-#if defined(__APPLE__)
+#ifdef __APPLE__
     constexpr HostOs os = HostOs::macos;
 #elif defined(__linux__)
     constexpr HostOs os = HostOs::linux;

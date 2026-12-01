@@ -505,8 +505,8 @@ TEST_P(EveryKind, LeavesNoTemplateVariableBehind) {
 INSTANTIATE_TEST_SUITE_P(Kinds, EveryKind,
                          testing::Values(MemberKind::app, MemberKind::static_library,
                                          MemberKind::shared_library),
-                         [](const testing::TestParamInfo<MemberKind>& info) {
-                             return std::string(kind_manifest_name(info.param));
+                         [](const testing::TestParamInfo<MemberKind>& param_info) {
+                             return std::string(kind_manifest_name(param_info.param));
                          });
 
 TEST_P(EveryKind, FollowsTheGeneratedEditorConfig) {

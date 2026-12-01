@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <type_traits>
 
 namespace {
 
@@ -44,9 +45,8 @@ TEST(ManifestError, WritesANonAsciiFileNameAsUtf8) {
 }
 
 TEST(UsageError, IsNotAManifestError) {
-    const brace::UsageError error{"bad name"};
-
-    EXPECT_EQ(dynamic_cast<const brace::ManifestError*>(&error), nullptr);
+    static_assert(!std::is_base_of_v<brace::ManifestError, brace::UsageError>);
+    static_assert(!std::is_base_of_v<brace::UsageError, brace::ManifestError>);
 }
 
 } // namespace

@@ -248,8 +248,8 @@ TEST(FileTransaction, RefusesToWriteThroughALinkedFolder) {
     try {
         transaction.commit();
         FAIL() << "a file was written through a link";
-    } catch (const Error& error) {
-        EXPECT_EQ(std::string(error.what()),
+    } catch (const Error& failure) {
+        EXPECT_EQ(std::string(failure.what()),
                   "`" + (temp.path() / "linked").generic_string() +
                       "` is a link or not a folder, and brace writes only into plain folders; "
                       "replace it with a folder or move it away");

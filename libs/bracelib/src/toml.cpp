@@ -255,7 +255,7 @@ private:
     [[nodiscard]] bool at_line_end() const noexcept { return at_end() || at_newline(); }
 
     void skip_newline() noexcept {
-        pos_ += peek() == '\r' ? 2 : 1;
+        pos_ += peek() == '\r' ? std::size_t{2} : std::size_t{1};
         ++line_;
     }
 

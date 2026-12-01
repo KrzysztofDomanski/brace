@@ -1,6 +1,7 @@
 #include "bracelib/analysis.hpp"
 #include "bracelib/cmake_driver.hpp"
 #include "bracelib/commands.hpp"
+#include "bracelib/presets.hpp"
 #include "bracelib/requests.hpp"
 #include "bracelib/tools.hpp"
 #include "bracelib/workspace.hpp"
@@ -37,12 +38,13 @@ int run_app_under_valgrind(Context& ctx, const Workspace& workspace, const Valgr
 }
 
 // The same build and ctest run as `brace test --profile dev`, under memcheck.
-int run_tests_under_valgrind(Context& ctx, const ValgrindRequest& request,
+int run_tests_under_valgrind(Context& ctx, const Workspace& workspace,
+                             const ValgrindRequest& request,
                              const std::filesystem::path& valgrind) {
     TestRequest test;
     test.profile.profile = std::string(valgrind_preset);
     test.member = request.member;
-    test.ctest_args = memcheck_arguments(valgrind);
+    test.ctest_args = memcheck_arguments(valgrind, preset_build_dir(workspace, valgrind_preset));
     test.ctest_args.insert(test.ctest_args.end(), request.args.begin(), request.args.end());
     return run_test(ctx, test);
 }
@@ -56,7 +58,7 @@ int run_valgrind(Context& ctx, const ValgrindRequest& request) {
     if (request.run_app) {
         return run_app_under_valgrind(ctx, workspace, request, valgrind);
     }
-    return run_tests_under_valgrind(ctx, request, valgrind);
+    return run_tests_under_valgrind(ctx, workspace, request, valgrind);
 }
 
 } // namespace brace

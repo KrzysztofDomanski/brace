@@ -336,7 +336,9 @@ INSTANTIATE_TEST_SUITE_P(
         MalformedCase{"inline_table_across_lines", "point = { x = 1,\ny = 2 }\n",
                       "brace.toml:1: expected a key, found the end of the line; keys use "
                       "letters, digits, `_` and `-`, or quotes"}),
-    [](const testing::TestParamInfo<MalformedCase>& info) { return std::string(info.param.name); });
+    [](const testing::TestParamInfo<MalformedCase>& param_info) {
+        return std::string(param_info.param.name);
+    });
 
 TEST(TomlReader, ShortensLongTextQuotedInAnError) {
     const std::string text = "name = " + std::string(500, 'x') + "\n";
@@ -496,7 +498,9 @@ INSTANTIATE_TEST_SUITE_P(
         MalformedCase{"bare_word_value", "[package]\nkind = static\n",
                       "brace.toml:2: invalid value `static`; put text in double quotes "
                       "(\"...\")"}),
-    [](const testing::TestParamInfo<MalformedCase>& info) { return std::string(info.param.name); });
+    [](const testing::TestParamInfo<MalformedCase>& param_info) {
+        return std::string(param_info.param.name);
+    });
 
 TEST(TomlDocument, NamesAMissingRequiredKeyAndItsTable) {
     const auto document = parse("[workspace]\nversion = \"1\"\n");
