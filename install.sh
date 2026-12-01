@@ -4,12 +4,12 @@
 #   curl -fsSL https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.sh | sh
 #
 # It downloads the release archive for this machine (Linux x86_64 with glibc
-# 2.39 or newer, or macOS arm64), checks it against the release's SHA256SUMS,
-# installs `brace` and, if needed, adds the install folder to PATH in your
-# shell's startup file. It needs no root.
+# 2.39 or newer, or macOS 13 or newer on arm64), checks it against the
+# release's SHA256SUMS, installs `brace` and, if needed, adds the install
+# folder to PATH in your shell's startup file. It needs no root.
 #
 # Environment variables, set for sh rather than curl:
-#   curl -fsSL https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.sh | BRACE_VERSION=0.1.0 sh
+#   curl -fsSL https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.sh | BRACE_VERSION=0.1.1 sh
 #
 #   BRACE_VERSION         version to install, X.Y.Z or vX.Y.Z (default: latest)
 #   BRACE_INSTALL_DIR     install folder (default: $HOME/.local/bin)
@@ -77,7 +77,7 @@ detect_target() {
     esac
     case "$os-$cpu" in
         Linux-x86_64 | Darwin-arm64) say "$os-$cpu" ;;
-        *) fail "no brace build for $os $cpu. Builds exist for Linux x86_64 (glibc 2.39+) and macOS arm64; see https://github.com/KrzysztofDomanski/brace#from-source to build from source" ;;
+        *) fail "no brace build for $os $cpu. Builds exist for Linux x86_64 (glibc 2.39+) and macOS arm64 (macOS 13+); see https://github.com/KrzysztofDomanski/brace#from-source to build from source" ;;
     esac
 }
 
@@ -227,6 +227,8 @@ show_wget_error() {
     [ -z "$reason" ] || printf 'wget: %s\n' "$reason" >&2
 }
 
+fail_http_error() { fail "could not download $1: the server answered with an HTTP error; check the network connection and run the installer again"; }
+
 fail_redirect() { fail "$1 redirected to an address that is not https, so the download was refused"; }
 
 # Prints the absolute URL a redirect points to, or nothing. A URL the download
@@ -275,13 +277,12 @@ fetch_verified_archive() {
     sums_url="$base/download/v$version/SHA256SUMS"
     if ! download "$sums_url" "$tmp_dir/SHA256SUMS"; then
         [ -z "${BRACE_VERSION:-}" ] || fail "brace $version not found; see $base for the released versions"
-        fail "could not download $sums_url: the server answered with an HTTP error; check the network connection and run the installer again"
+        fail_http_error "$sums_url"
     fi
     expected=$(expected_hash "$tmp_dir/SHA256SUMS" "$asset")
     archive_url="$base/download/v$version/$asset"
     archive="$tmp_dir/$asset"
-    download "$archive_url" "$archive" ||
-        fail "could not download $archive_url: the server answered with an HTTP error; check the network connection and run the installer again"
+    download "$archive_url" "$archive" || fail_http_error "$archive_url"
     actual=$(file_hash "$archive")
     [ "$actual" = "$expected" ] ||
         fail "checksum mismatch for $asset: expected $expected, got $actual; nothing was installed. Run the installer again, and report it at https://github.com/KrzysztofDomanski/brace/issues if it fails the same way"
@@ -291,7 +292,7 @@ expected_hash() {
     digests=$(awk -v name="$2" 'NF == 2 && $2 == name && length($1) == 64 && $1 ~ /^[0-9a-f]+$/ { print $1 }' "$1")
     # awk prints only hex digests, so any other character is the newline between two matches.
     case $digests in
-        "") fail "SHA256SUMS has no line for $2" ;;
+        "") fail "SHA256SUMS has no valid SHA-256 digest for $2" ;;
         *[!0-9a-f]*) fail "SHA256SUMS has more than one line for $2" ;;
     esac
     say "$digests"

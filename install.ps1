@@ -5,7 +5,7 @@ and adds that folder to your user PATH. It needs no admin rights.
 
 Usage, in Windows PowerShell 5.1 or PowerShell 7. Set any of the variables below
 in the same session first:
-    $env:BRACE_VERSION = '0.1.0'
+    $env:BRACE_VERSION = '0.1.1'
     irm https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.ps1 | iex
 
 Environment variables:
@@ -49,12 +49,12 @@ function Install-Brace {
         $archivePath = Join-Path -Path $TempDirectory -ChildPath $asset
         $sumsUrl = "$base/download/v$version/SHA256SUMS"
         $archiveUrl = "$base/download/v$version/$asset"
-        $versionNotFound = "brace $version not found; see $base for the released versions"
-        # SHA256SUMS exists for this version, so a 404 here means only this archive is missing.
-        $archiveNotFound = ("could not download ${archiveUrl}: the server answered with an HTTP error; " +
-            'check the network connection and run the installer again')
-        Get-ReleaseFile -Url $sumsUrl -Path $sumsPath -NotFoundMessage $versionNotFound
-        Get-ReleaseFile -Url $archiveUrl -Path $archivePath -NotFoundMessage $archiveNotFound
+        # A 404 means the version does not exist only when the user named it. For the latest
+        # release, and for the archive once SHA256SUMS has arrived, it is a server problem.
+        $sumsNotFound = Get-HttpErrorMessage -Url $sumsUrl
+        if ($env:BRACE_VERSION) { $sumsNotFound = "brace $version not found; see $base for the released versions" }
+        Get-ReleaseFile -Url $sumsUrl -Path $sumsPath -NotFoundMessage $sumsNotFound
+        Get-ReleaseFile -Url $archiveUrl -Path $archivePath -NotFoundMessage (Get-HttpErrorMessage -Url $archiveUrl)
         $expectedHash = Get-ExpectedHash -SumsPath $sumsPath -Asset $asset
         Confirm-ArchiveHash -Path $archivePath -Asset $asset -ExpectedHash $expectedHash
 
@@ -112,10 +112,10 @@ function Install-Brace {
         if (-not $env:BRACE_DOWNLOAD_BASE) { return 'https://github.com/KrzysztofDomanski/brace/releases' }
         $base = $env:BRACE_DOWNLOAD_BASE.TrimEnd('/')
         if ($base -notmatch '^https?://') { throw "BRACE_DOWNLOAD_BASE must start with https:// or http://, not '$base'" }
-        Write-Host "using downloads from $base"
         if ($base -match '^http://') {
             [Console]::Error.WriteLine("warning: $base is plain http; use it only for tests")
         }
+        Write-Host "using downloads from $base"
         return $base
     }
 
@@ -174,8 +174,45 @@ function Install-Brace {
         catch { throw "$failure ($(Get-ErrorText -ErrorRecord $_))" }
         try { $location = $response.Headers['Location'] }
         finally { $response.Dispose() }
-        if ($location -and $location -cmatch '/tag/v?([0-9]+\.[0-9]+\.[0-9]+)\z') { return $Matches[1] }
+        if (-not $location) { throw $failure }
+        $target = $null
+        if (-not [Uri]::TryCreate([Uri]$url, [string]$location, [ref]$target)) { throw $failure }
+        Assert-HttpsKept -Url $url -FinalUri $target
+        if ($location -cmatch '/tag/v?([0-9]+\.[0-9]+\.[0-9]+)\z') { return $Matches[1] }
         throw $failure
+    }
+
+    function Assert-HttpsKept {
+        [CmdletBinding()]
+        param([string]$Url, [Uri]$FinalUri)
+        # Windows PowerShell follows a redirect from https to plain http without an error, and
+        # SHA256SUMS fetched that way would vouch for any archive. An http base is a test setup.
+        if ($Url.StartsWith('https://') -and ($null -eq $FinalUri -or $FinalUri.Scheme -cne 'https')) {
+            throw (Get-RedirectRefusal -Url $Url)
+        }
+    }
+
+    function Get-RedirectRefusal {
+        [CmdletBinding()]
+        param([string]$Url)
+        return "$Url redirected to an address that is not https, so the download was refused"
+    }
+
+    function Get-FinalUri {
+        [CmdletBinding()]
+        param([Microsoft.PowerShell.Commands.WebResponseObject]$Download)
+        # Windows PowerShell's HttpWebResponse knows the address it came from; PowerShell 7's
+        # HttpResponseMessage keeps it on the request that was finally sent.
+        $response = $Download.BaseResponse
+        if ($response.PSObject.Properties['ResponseUri']) { return $response.ResponseUri }
+        return $response.RequestMessage.RequestUri
+    }
+
+    function Get-HttpErrorMessage {
+        [CmdletBinding()]
+        param([string]$Url)
+        return ("could not download ${Url}: the server answered with an HTTP error; " +
+            'check the network connection and run the installer again')
     }
 
     function Get-ReleaseFile {
@@ -188,6 +225,8 @@ function Install-Brace {
             $download = Invoke-WebRequest -UseBasicParsing -Uri $Url
         }
         catch {
+            # PowerShell 7.4 and later refuse a redirect from https to http on their own.
+            if ($_.FullyQualifiedErrorId -like 'InsecureRedirection,*') { throw (Get-RedirectRefusal -Url $Url) }
             # Windows PowerShell throws a WebException and PowerShell 7 an HttpResponseException;
             # both hold the response, when one arrived, in a Response property.
             $response = $_.Exception.PSObject.Properties['Response']
@@ -197,6 +236,7 @@ function Install-Brace {
             throw ("could not download ${Url}: $((Get-ErrorText -ErrorRecord $_).TrimEnd('.')); " +
                 'check the network connection and run the installer again')
         }
+        Assert-HttpsKept -Url $Url -FinalUri (Get-FinalUri -Download $download)
         try { [IO.File]::WriteAllBytes($Path, $download.RawContentStream.ToArray()) }
         catch { throw "could not save ${Path}: $((Get-ErrorText -ErrorRecord $_).TrimEnd('.'))" }
     }
@@ -217,9 +257,10 @@ function Install-Brace {
                 $fields = $_ -split '  ', 2
                 if ($fields.Count -eq 2 -and $fields[1] -ceq $Asset) { $fields[0] }
             })
-        if ($digests.Count -eq 0) { throw "SHA256SUMS has no line for $Asset" }
         if ($digests.Count -gt 1) { throw "SHA256SUMS has more than one line for $Asset" }
-        if ($digests[0] -cnotmatch '^[0-9a-f]{64}\z') { throw "SHA256SUMS has no valid sha256 for $Asset" }
+        if ($digests.Count -eq 0 -or $digests[0] -cnotmatch '^[0-9a-f]{64}\z') {
+            throw "SHA256SUMS has no valid SHA-256 digest for $Asset"
+        }
         return $digests[0]
     }
 

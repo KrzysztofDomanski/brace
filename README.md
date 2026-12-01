@@ -41,7 +41,7 @@ scoop bucket add brace https://github.com/KrzysztofDomanski/scoop-brace
 scoop install brace
 ```
 
-Scoop checks the zip against the manifest's hash, which is copied from the release's `SHA256SUMS`, and puts `brace` on your `PATH` through its shims. Update with `scoop update brace`.
+Scoop checks the zip against the manifest's hash, which is copied from the release's `SHA256SUMS`, and puts `brace` on your `PATH` through its shims. Update with `scoop update`, which pulls the latest manifest, then `scoop update brace`.
 
 Run `brace --version` to check the install. To update a script install, run the same command again. It replaces the old copy with the latest release.
 
@@ -55,7 +55,7 @@ Run `brace --version` to check the install. To update a script install, run the 
 
 On any other machine the installers stop with a message saying why, before anything is downloaded. On Linux, `install.sh` also stops before downloading if glibc is older than 2.39. `brew install` stops with "arm64 architecture is required" on an Intel Mac. If your machine isn't supported, [build from source](#from-source) instead.
 
-macOS builds from 0.1.1 on need macOS 13 (Ventura) or newer. The 0.1.0 build needs macOS 26, because it was made without a minimum macOS version. Both installers run the new binary before they install it, so a machine that cannot run it gets an error and keeps any copy it already had.
+macOS builds from 0.1.1 on need macOS 13 (Ventura) or newer. The 0.1.0 build needs macOS 26, because it was made without a minimum macOS version. `install.sh` runs the new binary before it installs it, so a Mac that cannot run it gets an error and keeps any copy it already had. Homebrew refuses macOS 12 and older before downloading anything.
 
 ### Installer settings
 
@@ -63,7 +63,7 @@ Both installers read these environment variables:
 
 | Variable | Effect |
 |---|---|
-| `BRACE_VERSION` | Version to install, as `0.1.0` or `v0.1.0`. Default: the latest release |
+| `BRACE_VERSION` | Version to install, as `0.1.1` or `v0.1.1`. Default: the latest release |
 | `BRACE_INSTALL_DIR` | Folder for the binary. Default: `~/.local/bin` for `install.sh` and `%LOCALAPPDATA%\Programs\brace\bin` for `install.ps1`. `install.sh` needs an absolute path. `install.ps1` resolves a relative path against the current folder, and refuses a path containing `;` or `%`, which the user `PATH` cannot hold |
 | `BRACE_NO_MODIFY_PATH` | Set to `1` to leave `PATH` and the startup files alone. `install.sh` then prints the line to add yourself, and `install.ps1` the folder to add to your user `PATH` |
 | `BRACE_DOWNLOAD_BASE` | Download from a mirror instead of `https://github.com/KrzysztofDomanski/brace/releases`. Use only a mirror you trust, because `SHA256SUMS` comes from it too. It needs the same layout: `<base>/latest` redirects to a URL ending in `/tag/v<version>`, and assets live at `<base>/download/v<version>/<asset>`. The URL must start with `https://`. Plain `http://` works with a warning and is meant for tests |
@@ -71,11 +71,11 @@ Both installers read these environment variables:
 For example:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.sh | BRACE_VERSION=0.1.0 sh
+curl -fsSL https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.sh | BRACE_VERSION=0.1.1 sh
 ```
 
 ```powershell
-$env:BRACE_VERSION = '0.1.0'; irm https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.ps1 | iex
+$env:BRACE_VERSION = '0.1.1'; irm https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.ps1 | iex
 ```
 
 `install.sh` picks the startup file from your login shell (`$SHELL`): `~/.bashrc` for bash (plus `~/.bash_profile` on macOS), `${ZDOTDIR:-$HOME}/.zshrc` for zsh, `~/.config/fish/conf.d/brace.fish` for fish (under `$XDG_CONFIG_HOME` when that is set), and `~/.profile` for any other shell. The line it adds ends with `# added by the brace installer`, for example:
@@ -595,9 +595,9 @@ Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml`, which build
 2. Create the annotated tag with `git tag -a vX.Y.Z -m "brace X.Y.Z"` and push it to `origin`. Follow the release run with `gh run watch`.
 3. Check that `gh release view vX.Y.Z` lists the five archives and `SHA256SUMS`.
 4. With clones of the tap and the bucket next to brace, run `python scripts/update_packages.py --version X.Y.Z --tap ../homebrew-brace --bucket ../scoop-brace`. It downloads the release's `SHA256SUMS` (or reads the file given with `--sums`) and rewrites the version, URLs and hashes in `Formula/brace.rb` and `bucket/brace.json`. It never runs git; it prints the commands to review and push.
-5. Optionally, try the bucket on Windows before pushing: `scoop bucket add brace C:/path/to/scoop-brace` (give the full path with forward slashes and at least two folders above the clone, because Scoop rejects `C:\src\scoop-brace` and `D:/src/scoop-brace`), `scoop install brace`, `brace --version`, then `scoop uninstall brace` and `scoop bucket rm brace`.
+5. Optionally, try the bucket on Windows before pushing: `scoop bucket add brace C:/path/to/scoop-brace` (Scoop accepts a local path only with forward slashes and at least two folders between the drive and the clone, such as `C:/src/git/scoop-brace`; it rejects `C:\src\scoop-brace` and `D:/src/scoop-brace`), `scoop install brace`, `brace --version`, then `scoop uninstall brace` and `scoop bucket rm brace`.
 6. Review the diffs, then commit and push both repos. Each repo's `.github/workflows/tests.yml` then checks the change: the tap's runs `brew style`, `brew audit --strict`, `brew install` and `brew test`, and the bucket's parses the manifest and installs it with Scoop.
-7. Once the release is published, run `gh workflow run verify-install.yml -f version=X.Y.Z`. It installs the latest release, so it passes only when X.Y.Z is the latest release. It installs with `install.sh` on Linux and macOS, with `install.ps1`, Homebrew and Scoop, and checks `brace --version` each time. Its `unsupported-mac` job checks that `install.sh` and `brew install` both refuse an Intel Mac.
+7. After pushing both repos, run `gh workflow run verify-install.yml -f version=X.Y.Z`. It installs the latest release with `install.sh` on Linux and macOS, with `install.ps1` under Windows PowerShell 5.1 and PowerShell 7, and with Homebrew and Scoop. Each job checks that `brace --version` prints X.Y.Z, so the run fails if X.Y.Z is not the latest release. Its `unsupported-mac` job checks that `install.sh` and `brew install` both refuse an Intel Mac.
 
 ## License
 

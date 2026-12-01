@@ -95,6 +95,7 @@ class FixtureShapeTest(unittest.TestCase):
             '  homepage "https://github.com/KrzysztofDomanski/brace"\n',
             '  license "MIT"\n',
             "    depends_on arch: :arm64\n",
+            "    depends_on macos: :ventura\n",
             "    depends_on arch: :x86_64\n",
             '    bin.install "bin/brace"\n',
             '    doc.install "share/doc/brace/README.md"\n',

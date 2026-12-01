@@ -610,7 +610,8 @@ class VerificationTest(InstallerTestCase):
                 result = box.run(shell, server.base_url)
 
                 self.assertEqual(result.returncode, 1)
-                self.assertEqual(result.last_error, f"error: SHA256SUMS has no line for {asset}")
+                expected = f"error: SHA256SUMS has no valid SHA-256 digest for {asset}"
+                self.assertEqual(result.last_error, expected)
                 self.assert_nothing_installed(box)
 
     def test_network_failure_installs_nothing(self):
@@ -644,7 +645,8 @@ class PlatformTest(InstallerTestCase):
                     self.assertEqual(result.returncode, 1)
                     expected = (
                         f"error: no brace build for {machine}. Builds exist for Linux x86_64 "
-                        f"(glibc 2.39+) and macOS arm64; see {FROM_SOURCE} to build from source\n"
+                        f"(glibc 2.39+) and macOS arm64 (macOS 13+); see {FROM_SOURCE} "
+                        "to build from source\n"
                     )
                     self.assertEqual(result.stderr, expected)
                     self.assertEqual(server.requests, [])
@@ -1288,7 +1290,7 @@ class SumsFormatTest(InstallerTestCase):
                     result = box.run(shell, server.base_url)
 
                     self.assertEqual(result.returncode, 1)
-                    expected = f"error: SHA256SUMS has no line for {asset}"
+                    expected = f"error: SHA256SUMS has no valid SHA-256 digest for {asset}"
                     self.assertEqual(result.last_error, expected)
                     self.assert_nothing_installed(box)
                     self.assertNotIn(download_path(LATEST, asset), server.requests)

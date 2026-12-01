@@ -9,6 +9,9 @@ class Brace < Formula
   # Homebrew's "architecture is required" message before anything is downloaded.
   on_macos do
     depends_on arch: :arm64
+    # The release is built with macOS 13 as its minimum, so older Macs get
+    # Homebrew's version message instead of a binary that will not start.
+    depends_on macos: :ventura
   end
 
   on_linux do

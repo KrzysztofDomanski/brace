@@ -49,6 +49,9 @@ class Brace < Formula
   # Homebrew's "architecture is required" message before anything is downloaded.
   on_macos do
     depends_on arch: :arm64
+    # The release is built with macOS 13 as its minimum, so older Macs get
+    # Homebrew's version message instead of a binary that will not start.
+    depends_on macos: :ventura
   end
 
   on_linux do
@@ -147,7 +150,7 @@ class RewriteFormulaTest(unittest.TestCase):
         formula = rewrite_formula(FORMULA_0_0_1)
 
         self.assertEqual(len(formula.splitlines()), len(FORMULA_0_0_1.splitlines()))
-        self.assertEqual(changed_line_numbers(FORMULA_0_0_1, formula), [4, 5, 19, 20])
+        self.assertEqual(changed_line_numbers(FORMULA_0_0_1, formula), [4, 5, 22, 23])
 
     def test_keeps_windows_line_endings_on_untouched_lines(self):
         formula = rewrite_formula(FORMULA_0_0_1.replace("\n", "\r\n"))

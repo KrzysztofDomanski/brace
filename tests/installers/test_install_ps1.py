@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import socket
+import ssl
 import subprocess
 import tempfile
 import unittest
@@ -342,7 +343,9 @@ class FailedInstallTest(InstallPs1Test):
         with FakeReleaseServer([without_line], latest=NEW_VERSION) as server:
             result = self.run_file(server)
 
-        self.assert_failed_with(result, f"error: SHA256SUMS has no line for {NEW_ASSET}")
+        self.assert_failed_with(
+            result, f"error: SHA256SUMS has no valid SHA-256 digest for {NEW_ASSET}"
+        )
         self.assert_nothing_installed()
 
     def test_unknown_pinned_version_is_reported_as_not_found(self):
@@ -622,6 +625,19 @@ class FailedInstallTest(InstallPs1Test):
                 )
                 self.assert_nothing_installed()
 
+    def test_missing_sums_of_the_latest_release_is_an_http_error_not_a_missing_version(self):
+        sums_path = f"{URL_PREFIX}/download/v{NEW_VERSION}/SHA256SUMS"
+        with MissingFileServer([release(NEW_VERSION)], NEW_VERSION, sums_path) as server:
+            result = self.run_file(server)
+
+        self.assert_failed_with(
+            result,
+            f"error: could not download {server.base_url}/download/v{NEW_VERSION}/SHA256SUMS: "
+            "the server answered with an HTTP error; "
+            "check the network connection and run the installer again",
+        )
+        self.assert_nothing_installed()
+
     def test_binary_in_use_gives_a_clear_message_and_keeps_the_old_copy(self):
         with serve_releases(OLD_VERSION, NEW_VERSION) as server:
             self.assert_succeeded(self.run_file(server, BRACE_VERSION=OLD_VERSION))
@@ -870,6 +886,140 @@ class LatestRedirectTest(InstallPs1Test):
         self.assert_nothing_installed()
 
 
+class TlsReleaseServer(FakeReleaseServer):
+    """The fake release over https. With `target`, each download whose name ends with
+    `redirected_suffix` redirects to the same path under `target`. With `latest_location`,
+    `<base>/latest` redirects there."""
+
+    def __init__(
+        self, releases, latest, certificate, target=None, redirected_suffix="", latest_location=None
+    ):
+        super().__init__(releases, latest)
+        self.target = target
+        self.redirected_suffix = redirected_suffix
+        self.latest_location = latest_location
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(*certificate)
+        # FakeReleaseServer has no TLS option, so wrap its listening socket here.
+        self._server.socket = context.wrap_socket(self._server.socket, server_side=True)
+
+    @property
+    def base_url(self):
+        return "https" + super().base_url.removeprefix("http")
+
+    def respond(self, path):
+        if self.latest_location is not None and path == f"{URL_PREFIX}/latest":
+            return 302, {"Location": self.latest_location}, b""
+        is_download = path.startswith(f"{URL_PREFIX}/download/")
+        if self.target is not None and is_download and path.endswith(self.redirected_suffix):
+            return 302, {"Location": self.target + path.removeprefix(URL_PREFIX)}, b""
+        return super().respond(path)
+
+
+def make_certificate(folder):
+    """A self-signed certificate for 127.0.0.1, as (certificate, key) paths."""
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        raise AssertionError("install openssl, for example with Git for Windows, to run the https tests")
+    certificate, key = folder / "cert.pem", folder / "key.pem"
+    subprocess.run(
+        [
+            openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+            "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
+            "-keyout", str(key), "-out", str(certificate),
+        ],
+        capture_output=True,
+        check=True,
+    )
+    return certificate, key
+
+
+class HttpsRedirectTest(InstallPs1Test):
+    """An https mirror may redirect, but never to plain http.
+
+    Windows PowerShell 5.1 follows an https-to-http redirect on its own, so the installer has
+    to check where each answer came from. Trusting the throw-away certificate takes session
+    settings, so these tests run the installer through iex.
+    """
+
+    # The callback is compiled C#, because Windows PowerShell may call it on a thread with no
+    # runspace, where a script block cannot run. PowerShell 7's Invoke-WebRequest ignores it,
+    # and its compiler warns that ServicePointManager is obsolete, which Add-Type would treat
+    # as an error.
+    TRUST_TEST_CERTIFICATE = (
+        "Add-Type -IgnoreWarnings -WarningAction SilentlyContinue -TypeDefinition "
+        "'public static class BraceTestTrust { public static void Accept() { "
+        "System.Net.ServicePointManager.ServerCertificateValidationCallback = delegate { return true; }; "
+        "} }'; "
+        "[BraceTestTrust]::Accept(); "
+        "if ($PSVersionTable.PSVersion.Major -ge 6) { "
+        "$PSDefaultParameterValues['Invoke-WebRequest:SkipCertificateCheck'] = $true }; "
+    )
+
+    @classmethod
+    def setUpClass(cls):
+        cls.certificates = tempfile.TemporaryDirectory()
+        cls.certificate = make_certificate(Path(cls.certificates.name))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.certificates.cleanup()
+
+    def tls_server(self, **options):
+        return TlsReleaseServer([release(NEW_VERSION)], NEW_VERSION, self.certificate, **options)
+
+    def run_trusting(self, server, **variables):
+        command = self.TRUST_TEST_CERTIFICATE + CATCH_AND_EXIT_3
+        return self.run_iex(server, command=command, **variables)
+
+    def assert_refused(self, result, url):
+        self.assertEqual(result.returncode, 3, msg=result.stdout)
+        self.assertEqual(
+            self.error_lines(result),
+            [f"error: {url} redirected to an address that is not https, so the download was refused"],
+        )
+        self.assert_nothing_installed()
+
+    def test_follows_a_redirect_to_another_https_server(self):
+        with self.tls_server() as target, self.tls_server(target=target.base_url) as mirror:
+            result = self.run_iex(mirror, command=self.TRUST_TEST_CERTIFICATE + "{iex}")
+
+        self.assert_succeeded(result)
+        self.assertEqual(self.run_installed(), "brace 0.2.0")
+        self.assertEqual(target.requests[-1], f"{URL_PREFIX}/download/v{NEW_VERSION}/{NEW_ASSET}")
+
+    def test_refuses_a_download_redirected_to_plain_http(self):
+        for pinned in (None, NEW_VERSION):
+            with self.subTest(pinned=pinned):
+                with (
+                    serve_releases(NEW_VERSION) as plain,
+                    self.tls_server(target=plain.base_url) as mirror,
+                ):
+                    result = self.run_trusting(mirror, BRACE_VERSION=pinned)
+
+                self.assert_refused(result, f"{mirror.base_url}/download/v{NEW_VERSION}/SHA256SUMS")
+                self.assertNotIn(f"{URL_PREFIX}/download/v{NEW_VERSION}/{NEW_ASSET}", plain.requests)
+
+    def test_refuses_an_archive_redirected_to_plain_http(self):
+        with (
+            serve_releases(NEW_VERSION) as plain,
+            self.tls_server(target=plain.base_url, redirected_suffix=".zip") as mirror,
+        ):
+            result = self.run_trusting(mirror, BRACE_VERSION=NEW_VERSION)
+
+        self.assert_refused(result, f"{mirror.base_url}/download/v{NEW_VERSION}/{NEW_ASSET}")
+
+    def test_refuses_a_latest_release_redirected_to_plain_http(self):
+        with serve_releases(NEW_VERSION) as plain:
+            location = f"{plain.base_url}/tag/v{NEW_VERSION}"
+            with self.tls_server(latest_location=location) as mirror:
+                result = self.run_trusting(mirror)
+
+        self.assert_refused(result, f"{mirror.base_url}/latest")
+        self.assertEqual(mirror.requests, [f"{URL_PREFIX}/latest"])
+        self.assertEqual(plain.requests, [])
+
+
 class SumsFileTest(InstallPs1Test):
     def test_crlf_line_endings_are_accepted(self):
         fake = release(NEW_VERSION)
@@ -906,7 +1056,7 @@ class SumsFileTest(InstallPs1Test):
                     result = self.run_file(server)
 
                 self.assert_failed_with(
-                    result, f"error: SHA256SUMS has no valid sha256 for {NEW_ASSET}"
+                    result, f"error: SHA256SUMS has no valid SHA-256 digest for {NEW_ASSET}"
                 )
                 self.assert_nothing_installed()
 
@@ -917,7 +1067,9 @@ class SumsFileTest(InstallPs1Test):
         with FakeReleaseServer([with_sums(fake, sums)], latest=NEW_VERSION) as server:
             result = self.run_file(server)
 
-        self.assert_failed_with(result, f"error: SHA256SUMS has no line for {NEW_ASSET}")
+        self.assert_failed_with(
+            result, f"error: SHA256SUMS has no valid SHA-256 digest for {NEW_ASSET}"
+        )
         self.assert_nothing_installed()
 
 
