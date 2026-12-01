@@ -1,0 +1,238 @@
+name: verify install
+
+# Run by hand after a release and after the tap and bucket are pushed. Every
+# job installs the latest release the way a user would and checks that it is
+# the version input, so a stale "latest" fails too.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version that "latest" must resolve to, as X.Y.Z
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  install-sh:
+    name: install-sh (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    # An explicit bash adds pipefail, so a failed curl fails the step instead
+    # of feeding sh an empty script.
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check the version input
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "error: the version input is '$VERSION'; give it as X.Y.Z, without a leading v" >&2
+            exit 1
+          fi
+      # The installer comes from the commit being verified, piped as the
+      # README shows. The runner images already have ~/.local/bin on PATH,
+      # which makes the installer skip the startup file, so this step takes
+      # it out of PATH and the next step can check the line that gets added.
+      - name: Run install.sh
+        run: |
+          PATH=$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$HOME/.local/bin" | paste -sd: -)
+          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/install.sh" | sh
+      # The installer picks the startup file from the login shell in SHELL.
+      - name: Check the PATH line
+        run: |
+          case "${SHELL##*/}" in
+            bash)
+              startup_files=("$HOME/.bashrc")
+              if [ "$RUNNER_OS" = macOS ]; then
+                startup_files+=("$HOME/.bash_profile")
+              fi
+              ;;
+            zsh) startup_files=("${ZDOTDIR:-$HOME}/.zshrc") ;;
+            *) startup_files=("$HOME/.profile") ;;
+          esac
+          # The installer writes $HOME and $PATH unexpanded, so the expected
+          # line keeps them as literal text.
+          # shellcheck disable=SC2016
+          line='export PATH="$HOME/.local/bin:$PATH" # added by the brace installer'
+          for file in "${startup_files[@]}"; do
+            if ! grep -Fqx -- "$line" "$file"; then
+              echo "error: $file has no line '$line'; the Run install.sh log says which file the installer changed" >&2
+              exit 1
+            fi
+          done
+      - name: Check brace --version
+        run: |
+          actual=$("$HOME/.local/bin/brace" --version)
+          if [ "$actual" != "brace $VERSION" ]; then
+            echo "error: brace --version printed '$actual', expected 'brace $VERSION'; check that v$VERSION is the latest release on GitHub" >&2
+            exit 1
+          fi
+
+  install-ps1:
+    name: install-ps1 (${{ matrix.shell }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - name: Check the version input
+        run: |
+          if ($env:VERSION -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') {
+              throw "error: the version input is '$env:VERSION'; give it as X.Y.Z, without a leading v"
+          }
+      # One step, so brace --version runs in the session whose PATH the
+      # installer updated.
+      - name: Run install.ps1 and check brace --version
+        run: |
+          irm "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/install.ps1" | iex
+          $actual = (& brace --version | Out-String).Trim()
+          if ($actual -cne "brace $env:VERSION") {
+              throw "error: brace --version printed '$actual', expected 'brace $env:VERSION'; check that v$env:VERSION is the latest release on GitHub"
+          }
+      - name: Check the user PATH
+        run: |
+          $installDir = Join-Path $env:LOCALAPPDATA 'Programs\brace\bin'
+          $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+          $userPath = $key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+          $key.Dispose()
+          if (($userPath -split ';') -notcontains $installDir) {
+              throw "error: the user PATH does not contain $installDir; it is '$userPath'"
+          }
+
+  homebrew:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check the version input
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "error: the version input is '$VERSION'; give it as X.Y.Z, without a leading v" >&2
+            exit 1
+          fi
+      - name: Install from the tap
+        run: brew install KrzysztofDomanski/brace/brace
+      - name: Run the formula test
+        run: brew test KrzysztofDomanski/brace/brace
+      - name: Audit the formula
+        run: brew audit --strict --formula KrzysztofDomanski/brace/brace
+      - name: Check brace --version
+        run: |
+          actual=$(brace --version)
+          if [ "$actual" != "brace $VERSION" ]; then
+            echo "error: brace --version printed '$actual', expected 'brace $VERSION'; check that the updated Formula/brace.rb was pushed to the tap" >&2
+            exit 1
+          fi
+
+  # Intel Macs have no build. Both install paths must refuse with a message
+  # instead of installing something that cannot run.
+  unsupported-mac:
+    # The Intel (x86_64) macOS image.
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check the version input
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "error: the version input is '$VERSION'; give it as X.Y.Z, without a leading v" >&2
+            exit 1
+          fi
+      - name: install.sh refuses an Intel Mac
+        run: |
+          status=0
+          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/install.sh" | sh \
+            >"$RUNNER_TEMP/install.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/install.log"
+          if [ "$status" -eq 0 ]; then
+            echo "error: install.sh succeeded on an Intel Mac" >&2
+            exit 1
+          fi
+          if ! grep -Fq "no brace build for Darwin x86_64" "$RUNNER_TEMP/install.log"; then
+            echo "error: install.sh failed, but its output above does not contain 'no brace build for Darwin x86_64'" >&2
+            exit 1
+          fi
+      - name: brew install refuses an Intel Mac
+        run: |
+          status=0
+          brew install KrzysztofDomanski/brace/brace >"$RUNNER_TEMP/brew.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/brew.log"
+          if [ "$status" -eq 0 ]; then
+            echo "error: brew install succeeded on an Intel Mac" >&2
+            exit 1
+          fi
+          if ! grep -Fq "arm64 architecture is required" "$RUNNER_TEMP/brew.log"; then
+            echo "error: brew install failed, but its output above does not contain 'arm64 architecture is required'; check the formula's depends_on arch: :arm64" >&2
+            exit 1
+          fi
+      - name: Check that no brace was installed
+        run: |
+          if [ -e "$HOME/.local/bin/brace" ] || command -v brace; then
+            echo "error: a brace binary was installed on an unsupported Mac" >&2
+            exit 1
+          fi
+
+  scoop:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: powershell
+    env:
+      # ScoopInstaller/Install master on 2026-08-28. A commit SHA, not a branch,
+      # so the installer script cannot change between runs.
+      SCOOP_INSTALLER_COMMIT: 1e2f334083d609986d8c8bc9e31ae8e87c39fab4
+    steps:
+      - name: Check the version input
+        run: |
+          if ($env:VERSION -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\z') {
+              throw "error: the version input is '$env:VERSION'; give it as X.Y.Z, without a leading v"
+          }
+      # The runner account is an administrator, which the Scoop installer
+      # refuses unless told otherwise.
+      - name: Install Scoop
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'install-scoop.ps1'
+          Invoke-WebRequest -UseBasicParsing -OutFile $installer `
+              -Uri "https://raw.githubusercontent.com/ScoopInstaller/Install/$env:SCOOP_INSTALLER_COMMIT/install.ps1"
+          & $installer -RunAsAdmin
+          # $LASTEXITCODE stays unset when the installer succeeds without
+          # calling exit, so its result is read from $? instead.
+          if (-not $?) {
+              throw 'error: the Scoop installer failed; its output above says why'
+          }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value (Join-Path $env:USERPROFILE 'scoop\shims')
+      - name: Install from the bucket
+        run: |
+          scoop bucket add brace https://github.com/KrzysztofDomanski/scoop-brace
+          if ($LASTEXITCODE -ne 0) {
+              throw "error: scoop bucket add exited with $LASTEXITCODE; check that the scoop-brace repository exists and is public"
+          }
+          scoop install brace
+          if ($LASTEXITCODE -ne 0) {
+              throw "error: scoop install brace exited with $LASTEXITCODE; its output above says why"
+          }
+      - name: Check brace --version
+        run: |
+          $actual = (& brace --version | Out-String).Trim()
+          if ($actual -cne "brace $env:VERSION") {
+              throw "error: brace --version printed '$actual', expected 'brace $env:VERSION'; check that the updated bucket/brace.json was pushed to the bucket"
+          }

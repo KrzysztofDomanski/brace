@@ -143,3 +143,106 @@ jobs:
       # DartConfiguration.tcl in the current folder unless --test-dir names it.
       - name: Unit tests under Valgrind
         run: ctest --preset dev --test-dir build/dev -T memcheck -LE "integration|cmake-script" --parallel 4
+
+  scripts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Packaging script tests
+        run: python scripts/run_tests.py packaging
+      # An exact version with wheel hashes: another shellcheck version can
+      # report different findings for the same script.
+      - name: Install shellcheck
+        run: python -m pip install --require-hashes -r scripts/shellcheck-requirements.txt
+      - name: Run shellcheck
+        run: python scripts/lint_shell.py
+
+  install-sh:
+    name: install-sh (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, shells: "dash bash zsh" }
+          # An empty list keeps the tests' macOS default, sh bash zsh.
+          - { os: macos-latest, shells: "" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      BRACE_TEST_SHELLS: ${{ matrix.shells }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      # The Ubuntu image has dash and bash but not zsh, whose sh emulation the
+      # installer must also survive.
+      - name: Install zsh
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y zsh
+      - name: install.sh tests
+        run: python scripts/run_tests.py install-sh
+
+  install-ps1:
+    name: install-ps1 (${{ matrix.powershell }})
+    strategy:
+      fail-fast: false
+      matrix:
+        powershell: [powershell, pwsh]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      POWERSHELL_NAME: ${{ matrix.powershell }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: install.ps1 tests
+        run: python scripts/run_tests.py install-ps1 --powershell $env:POWERSHELL_NAME
+
+  psscriptanalyzer:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      # The runner image ships its own PSScriptAnalyzer; pinning and importing
+      # an exact version keeps the rule set from changing under us.
+      - name: Install PSScriptAnalyzer
+        run: Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
+      # PSGallery pins the version but not the content, so the module's code
+      # files must carry a valid signature from Microsoft or, for its bundled
+      # Newtonsoft.Json, from Json.NET before the module is imported.
+      - name: Analyze install.ps1
+        run: |
+          $module = Get-Module -ListAvailable -FullyQualifiedName @{ ModuleName = 'PSScriptAnalyzer'; RequiredVersion = '1.25.0' } |
+              Select-Object -First 1
+          if (-not $module) {
+              throw 'error: PSScriptAnalyzer 1.25.0 is not installed; check the Install PSScriptAnalyzer step'
+          }
+          $signers = '^CN=[^,]+, O=(Microsoft Corporation|Json\.NET \(\.NET Foundation\)),'
+          Get-ChildItem -LiteralPath $module.ModuleBase -Recurse -File |
+              Where-Object { $_.Extension -in '.dll', '.psd1', '.psm1', '.ps1', '.ps1xml' } |
+              ForEach-Object {
+                  $signature = Get-AuthenticodeSignature -LiteralPath $_.FullName
+                  if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch $signers) {
+                      throw "error: $($_.FullName) has no valid signature from Microsoft or Json.NET; do not use this copy of PSScriptAnalyzer"
+                  }
+              }
+          Import-Module -Name (Join-Path $module.ModuleBase 'PSScriptAnalyzer.psd1')
+          Invoke-ScriptAnalyzer -Path install.ps1 -Settings PSScriptAnalyzerSettings.psd1 -EnableExit
