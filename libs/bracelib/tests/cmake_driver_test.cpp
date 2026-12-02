@@ -657,5 +657,5 @@ TEST(EnsureConfigured, WithoutNinjaIgnoresAStarredNinjaMultiConfig) {
               (Args{"--preset", "dev", "-G", "Visual Studio 17 2022"}));
 }
 
-} // namespace
-} // namespace brace
+}
+}

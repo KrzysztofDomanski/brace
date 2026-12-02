@@ -55,5 +55,5 @@ TEST(ReadCapped, MissingFileIsAnErrorNamingIt) {
     }
 }
 
-} // namespace
-} // namespace brace
+}
+}

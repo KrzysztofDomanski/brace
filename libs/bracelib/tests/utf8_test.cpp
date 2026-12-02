@@ -266,4 +266,4 @@ TEST(IsAsciiControl, CoversC0AndDeleteOnly) {
     EXPECT_FALSE(brace::is_ascii_control('\xc2'));
 }
 
-} // namespace
+}

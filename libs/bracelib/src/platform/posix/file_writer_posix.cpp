@@ -33,7 +33,7 @@ std::string system_message(int code) {
     throw Error(message);
 }
 
-} // namespace
+}
 
 void DiskFileWriter::write_new_file(const std::filesystem::path& path, std::string_view content) {
     // O_EXCL with O_CREAT fails when anything exists at the path, a dangling symbolic link
@@ -64,4 +64,4 @@ void DiskFileWriter::write_new_file(const std::filesystem::path& path, std::stri
     }
 }
 
-} // namespace brace
+}

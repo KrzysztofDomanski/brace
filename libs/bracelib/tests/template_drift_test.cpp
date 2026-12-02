@@ -58,5 +58,5 @@ INSTANTIATE_TEST_SUITE_P(SharedFiles, TemplateDrift,
                                          "CMakePresets.json", ".clang-format", ".clang-tidy",
                                          ".editorconfig"));
 
-} // namespace
-} // namespace brace
+}
+}

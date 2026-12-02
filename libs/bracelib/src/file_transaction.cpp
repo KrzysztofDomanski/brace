@@ -33,7 +33,7 @@ std::string joined_paths(const std::vector<std::filesystem::path>& paths) {
     return true;
 }
 
-} // namespace
+}
 
 bool entry_exists(const std::filesystem::path& path) {
     std::error_code error;
@@ -178,4 +178,4 @@ std::vector<std::filesystem::path> FileTransaction::roll_back() const {
     return not_undone;
 }
 
-} // namespace brace
+}

@@ -690,7 +690,7 @@ const T& expect_type(const TomlDocument& document, const TomlValue& value, std::
 constexpr std::string_view a_string = "a string";
 constexpr std::string_view an_integer = "an integer";
 
-} // namespace
+}
 
 bool TomlDocument::has_table(std::string_view table) const {
     return tables_.contains(table);
@@ -758,4 +758,4 @@ bool declares_table(std::string_view text, std::string_view table) noexcept {
     return false;
 }
 
-} // namespace brace
+}

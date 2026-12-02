@@ -483,5 +483,5 @@ TEST(InitCommand, SetsUpAFolderWithANonAsciiNameGivenTheNameOption) {
     EXPECT_EQ(harness.runner.commands().front().working_dir, folder);
 }
 
-} // namespace
-} // namespace brace
+}
+}

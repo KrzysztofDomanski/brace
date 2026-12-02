@@ -273,4 +273,4 @@ TEST(RecordingProcessRunner, RejectsACommandARealRunnerWouldReject) {
     EXPECT_TRUE(runner.commands().empty());
 }
 
-} // namespace
+}

@@ -49,4 +49,4 @@ struct WorkspaceSpec {
 // deps as generate_member does.
 [[nodiscard]] TemplateVars member_vars(std::string_view workspace_name, const Member& member);
 
-} // namespace brace
+}

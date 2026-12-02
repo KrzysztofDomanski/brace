@@ -14,7 +14,7 @@ constexpr std::array all_kinds{MemberKind::app, MemberKind::static_library,
 // The longest kind is six bytes; this is enough to see what was written instead.
 constexpr std::size_t max_quoted_kind_length = 40;
 
-} // namespace
+}
 
 std::string_view kind_manifest_name(MemberKind kind) noexcept {
     switch (kind) {
@@ -67,4 +67,4 @@ std::vector<std::string> member_targets(const Member& member) {
     return {member.name, member.name + "_core", member.name + "_tests"};
 }
 
-} // namespace brace
+}

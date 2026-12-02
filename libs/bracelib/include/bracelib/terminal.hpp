@@ -7,4 +7,4 @@ namespace brace {
 // brace never prints raw escape codes into an old console window.
 [[nodiscard]] bool prepare_stderr_for_color() noexcept;
 
-} // namespace brace
+}

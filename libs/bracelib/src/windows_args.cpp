@@ -47,4 +47,4 @@ std::string join_windows_command_line(const std::vector<std::string>& arguments)
     return line;
 }
 
-} // namespace brace
+}

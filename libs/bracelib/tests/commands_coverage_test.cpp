@@ -289,5 +289,5 @@ TEST(CoverageCommand, AClangBuildWithoutLlvmToolsNamesThem) {
         << test.fixture.harness.console.err();
 }
 
-} // namespace
-} // namespace brace
+}
+}

@@ -78,7 +78,7 @@ FileTransaction plan_workspace(Context& ctx, const NewRequest& request,
     return transaction;
 }
 
-} // namespace
+}
 
 int run_new(Context& ctx, const NewRequest& request) {
     validate_name(request.name, "workspace name");
@@ -98,4 +98,4 @@ int run_new(Context& ctx, const NewRequest& request) {
     return 0;
 }
 
-} // namespace brace
+}

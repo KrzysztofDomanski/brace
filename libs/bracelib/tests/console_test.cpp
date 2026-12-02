@@ -289,4 +289,4 @@ TEST(Console, ColorCodesStayOutsideTheEscapedText) {
     EXPECT_EQ(output.err(), "\x1b[1;31merror\x1b[0m: bad\\x1b\n");
 }
 
-} // namespace
+}

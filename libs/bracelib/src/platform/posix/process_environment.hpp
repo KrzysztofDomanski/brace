@@ -12,4 +12,4 @@ namespace brace {
 // The name part of a `NAME=value` entry.
 [[nodiscard]] std::string_view variable_name(std::string_view entry) noexcept;
 
-} // namespace brace
+}

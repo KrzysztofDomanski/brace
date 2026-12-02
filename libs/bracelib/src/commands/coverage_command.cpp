@@ -78,7 +78,7 @@ int write_report(Context& ctx, const Workspace& workspace, const std::filesystem
     return 0;
 }
 
-} // namespace
+}
 
 int run_coverage(Context& ctx, const CoverageRequest& /*request*/) {
     const Workspace workspace = require_workspace(ctx.cwd());
@@ -101,4 +101,4 @@ int run_coverage(Context& ctx, const CoverageRequest& /*request*/) {
     return write_report(ctx, workspace, build_dir);
 }
 
-} // namespace brace
+}

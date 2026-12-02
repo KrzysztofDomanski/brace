@@ -30,7 +30,7 @@ std::string shell_word(const std::string& text) {
     return std::ranges::all_of(text, is_plain_shell_char) ? text : "\"" + text + "\"";
 }
 
-} // namespace
+}
 
 std::string shown_path(const Context& ctx, const std::filesystem::path& path) {
     const std::filesystem::path relative = path.lexically_relative(ctx.cwd());
@@ -128,4 +128,4 @@ int run_in_batches(Context& ctx, const Command& base, const std::vector<std::str
     return first_failure;
 }
 
-} // namespace brace
+}

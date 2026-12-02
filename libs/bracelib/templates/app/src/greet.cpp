@@ -9,4 +9,4 @@ std::string greet(std::string_view name) {
     return "Hello from " + std::string(name) + "!";
 }
 
-} // namespace @@NAME_ID@@
+}

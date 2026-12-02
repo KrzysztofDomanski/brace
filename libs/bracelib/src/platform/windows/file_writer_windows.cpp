@@ -42,7 +42,7 @@ std::string long_path_hint(const std::filesystem::path& path, DWORD code) {
            " Windows allows unless long paths are enabled, so choose a shorter folder or name";
 }
 
-} // namespace
+}
 
 void DiskFileWriter::write_new_file(const std::filesystem::path& path, std::string_view content) {
     // CREATE_NEW fails when anything exists at the path. FILE_FLAG_OPEN_REPARSE_POINT makes that
@@ -71,4 +71,4 @@ void DiskFileWriter::write_new_file(const std::filesystem::path& path, std::stri
     }
 }
 
-} // namespace brace
+}

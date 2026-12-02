@@ -645,4 +645,4 @@ TEST(SystemProcessRunner, APercentSignInTheProgramPathIsKeptInTheMessage) {
     EXPECT_EQ(message.find(path, first + 1), std::string::npos) << message;
 }
 
-} // namespace
+}

@@ -23,4 +23,4 @@ int run_build(Context& ctx, const BuildRequest& request) {
     return build_preset(ctx, workspace, preset, std::move(options));
 }
 
-} // namespace brace
+}

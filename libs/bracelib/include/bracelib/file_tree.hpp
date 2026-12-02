@@ -34,4 +34,4 @@ inline constexpr bool names_rewritten_by_windows =
 [[nodiscard]] bool is_strictly_inside(const std::filesystem::path& path,
                                       const std::filesystem::path& folder);
 
-} // namespace brace
+}

@@ -11,7 +11,7 @@ void print_greeting() {
     std::cout << greet("@@NAME@@") << '\n';
 }
 
-} // namespace
+}
 
 int main() {
     // clang-tidy's bugprone-exception-escape rejects a main() that can throw, so errors are

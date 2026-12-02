@@ -271,5 +271,5 @@ TEST(FileTransaction, RefusesAFileWhereAFolderShouldBeBeforeWritingAnything) {
     EXPECT_EQ(snapshot_tree(temp.path()), (Tree{{"cmake", "not a folder"}}));
 }
 
-} // namespace
-} // namespace brace
+}
+}

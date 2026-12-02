@@ -6,4 +6,4 @@ int add(int lhs, int rhs) noexcept {
     return lhs + rhs;
 }
 
-} // namespace @@NAME_ID@@
+}

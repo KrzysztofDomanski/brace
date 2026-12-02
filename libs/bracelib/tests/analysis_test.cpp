@@ -626,5 +626,5 @@ TEST(CoverageReportCommands, NoToolGivesNoCommands) {
                     .empty());
 }
 
-} // namespace
-} // namespace brace
+}
+}

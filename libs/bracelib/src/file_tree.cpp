@@ -15,7 +15,7 @@ std::string shown_from(const std::filesystem::path& root, const std::filesystem:
     return generic_utf8_from_path(path.lexically_relative(root));
 }
 
-} // namespace
+}
 
 bool ends_in_dot_or_space(std::string_view name) noexcept {
     return name.ends_with('.') || name.ends_with(' ');
@@ -59,4 +59,4 @@ bool is_strictly_inside(const std::filesystem::path& path, const std::filesystem
     return !relative.empty() && relative != "." && *relative.begin() != "..";
 }
 
-} // namespace brace
+}

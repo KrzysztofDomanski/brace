@@ -327,5 +327,5 @@ TEST(BatchArguments, EveryBatchStaysUnderTheLimit) {
     EXPECT_EQ(total, files.size());
 }
 
-} // namespace
-} // namespace brace
+}
+}

@@ -67,7 +67,7 @@ void require_working_directory(const Command& command) {
     }
 }
 
-} // namespace
+}
 
 Command make_command(std::string program, std::vector<std::string> args,
                      std::filesystem::path working_dir) {
@@ -158,4 +158,4 @@ std::filesystem::path SystemProcessRunner::resolve(std::string_view program) con
     return *std::move(found);
 }
 
-} // namespace brace
+}

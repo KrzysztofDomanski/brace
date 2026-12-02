@@ -43,7 +43,7 @@ std::wstring fill_inserts(std::wstring_view text, std::wstring_view subject, DWO
     }
 }
 
-} // namespace
+}
 
 std::string windows_error_message(unsigned long code, std::wstring_view subject) {
     constexpr std::size_t buffer_size = 512;
@@ -71,4 +71,4 @@ void throw_last_error(std::string_view context) {
     throw_last_error(context, {});
 }
 
-} // namespace brace
+}

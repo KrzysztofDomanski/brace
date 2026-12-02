@@ -618,4 +618,4 @@ TEST(DeclaresTable, IgnoresOtherTablesAndLinesThatOnlyMentionIt) {
     EXPECT_FALSE(brace::declares_table("[\"workspace']\n", "workspace"));
 }
 
-} // namespace
+}

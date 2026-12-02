@@ -42,4 +42,4 @@ std::optional<std::string> SystemEnvironment::get(std::string_view name) const {
     }
 }
 
-} // namespace brace
+}

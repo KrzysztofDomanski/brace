@@ -307,4 +307,4 @@ TEST_F(BraceExecutable, TestUnderAddressSanitizerPasses) {
     EXPECT_TRUE(all_tests_passed(test.output, 1)) << test.output;
 }
 
-} // namespace
+}

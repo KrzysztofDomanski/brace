@@ -143,7 +143,7 @@ std::string in_backticks(std::string_view text) {
     return quoted_excerpt(text, max_name_length);
 }
 
-} // namespace
+}
 
 bool is_preset_name(std::string_view name) noexcept {
     return !name.empty() && std::ranges::all_of(name, is_name_character);
@@ -217,4 +217,4 @@ std::string macro_prefix(std::string_view name) {
     return prefix;
 }
 
-} // namespace brace
+}

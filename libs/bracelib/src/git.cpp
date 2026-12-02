@@ -121,7 +121,7 @@ StepOutcome run_step(Context& ctx, const Command& command) {
     return outcome;
 }
 
-} // namespace
+}
 
 void init_repository(Context& ctx, const std::filesystem::path& root,
                      const std::vector<std::filesystem::path>& files) {
@@ -142,4 +142,4 @@ void init_repository(Context& ctx, const std::filesystem::path& root,
     }
 }
 
-} // namespace brace
+}

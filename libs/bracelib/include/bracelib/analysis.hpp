@@ -143,4 +143,4 @@ inline constexpr std::string_view coverage_report_folder = "html";
                                                             const std::filesystem::path& build_dir,
                                                             const HostInfo& host);
 
-} // namespace brace
+}

@@ -213,5 +213,5 @@ TEST(DiskFileWriter, KeepsADirectoryThatIsNotEmpty) {
     EXPECT_EQ(read_file(temp.path() / "sub" / "file.txt"), "content");
 }
 
-} // namespace
-} // namespace brace
+}
+}

@@ -26,7 +26,7 @@ char** environment_pointer() noexcept {
 #endif
 }
 
-} // namespace
+}
 
 std::vector<std::string_view> process_environment() {
     std::vector<std::string_view> entries;
@@ -41,4 +41,4 @@ std::string_view variable_name(std::string_view entry) noexcept {
     return entry.substr(0, entry.find('='));
 }
 
-} // namespace brace
+}

@@ -154,7 +154,7 @@ private:
     std::vector<std::string> extensions_;
 };
 
-} // namespace
+}
 
 std::optional<std::filesystem::path> PathToolFinder::find(std::string_view name) const {
     if (name.empty()) {
@@ -202,4 +202,4 @@ std::filesystem::path require_tool(const ToolFinder& tools, std::string_view nam
     return *std::move(found);
 }
 
-} // namespace brace
+}

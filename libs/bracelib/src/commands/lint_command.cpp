@@ -47,7 +47,7 @@ void require_compilation_database(const Context& ctx, const std::filesystem::pat
                 std::string(lint_preset) + "` and `brace lint` again");
 }
 
-} // namespace
+}
 
 int run_lint(Context& ctx, const LintRequest& request) {
     const Workspace workspace = require_workspace(ctx.cwd());
@@ -77,4 +77,4 @@ int run_lint(Context& ctx, const LintRequest& request) {
     return exit_code;
 }
 
-} // namespace brace
+}

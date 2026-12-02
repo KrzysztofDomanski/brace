@@ -90,4 +90,4 @@ struct RunTarget {
                                                                  const Member& library,
                                                                  std::string_view example);
 
-} // namespace brace
+}

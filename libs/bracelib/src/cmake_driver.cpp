@@ -270,7 +270,7 @@ std::optional<int> total_tests(std::string_view output) {
     return count;
 }
 
-} // namespace
+}
 
 std::optional<std::string> default_generator_from_help(std::string_view cmake_help) {
     bool in_generators = false;
@@ -486,4 +486,4 @@ std::filesystem::path built_executable(const Context& ctx, const Workspace& work
                 generic_utf8_from_path(bin) + "; check that the target is an executable");
 }
 
-} // namespace brace
+}

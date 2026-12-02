@@ -80,7 +80,7 @@ void check_member_path_stays_inside(const Member& member) {
     }
 }
 
-} // namespace
+}
 
 std::string cmake_member_path(const std::filesystem::path& member_path) {
     // libstdc++ folds repeated separators in the generic form, so `//` is looked for in the native
@@ -162,4 +162,4 @@ FileSet generate_member(std::string_view workspace_name, const Member& member) {
     return files;
 }
 
-} // namespace brace
+}

@@ -49,7 +49,7 @@ std::filesystem::path temporary_sibling(const std::filesystem::path& path) {
     return path.parent_path() / name;
 }
 
-} // namespace
+}
 
 void DiskFileWriter::create_directory(const std::filesystem::path& path) {
     std::error_code error;
@@ -128,4 +128,4 @@ void DiskFileWriter::remove_empty_directory(const std::filesystem::path& path) {
     }
 }
 
-} // namespace brace
+}

@@ -107,4 +107,4 @@ using Request = std::variant<NewRequest, InitRequest, AddRequest, BuildRequest, 
                              TestRequest, ValgrindRequest, CheckRequest, FmtRequest, LintRequest,
                              CoverageRequest, CleanRequest>;
 
-} // namespace brace
+}

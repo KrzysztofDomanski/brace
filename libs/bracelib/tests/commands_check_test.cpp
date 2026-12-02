@@ -284,5 +284,5 @@ TEST(CheckCommand, AFailedBuildFailsTheStep) {
     EXPECT_TRUE(test.table().at(1).starts_with("asan failed (exit code 2) ")) << test.table().at(1);
 }
 
-} // namespace
-} // namespace brace
+}
+}

@@ -36,4 +36,4 @@ private:
     Console console_;
 };
 
-} // namespace brace
+}

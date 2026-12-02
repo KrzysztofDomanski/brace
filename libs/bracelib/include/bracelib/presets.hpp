@@ -46,4 +46,4 @@ void require_available_preset(std::string_view preset, const HostInfo& host);
 [[nodiscard]] std::filesystem::path preset_build_dir(const Workspace& workspace,
                                                      std::string_view preset);
 
-} // namespace brace
+}

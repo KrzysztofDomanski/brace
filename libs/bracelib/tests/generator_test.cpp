@@ -339,7 +339,7 @@ namespace my_plug {
 [[nodiscard]]
 MY_PLUG_EXPORT int add(int lhs, int rhs);
 
-} // namespace my_plug
+}
 )");
     EXPECT_NE(
         content_of(files, "libs/my-plug/CMakeLists.txt").find("brace_add_library(my-plug SHARED"),
@@ -379,7 +379,7 @@ void print_greeting() {
     std::cout << greet("my-app") << '\n';
 }
 
-} // namespace
+}
 
 int main() {
     // clang-tidy's bugprone-exception-escape rejects a main() that can throw, so errors are
@@ -741,5 +741,5 @@ TEST(CMakeMemberPath, QuotesAtMost64BytesOfTheRejectedPath) {
     }
 }
 
-} // namespace
-} // namespace brace
+}
+}

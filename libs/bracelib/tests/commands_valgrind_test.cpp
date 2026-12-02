@@ -193,5 +193,5 @@ TEST(ValgrindCommand, OutsideAWorkspaceIsAnError) {
     EXPECT_TRUE(fixture.harness.runner.commands().empty());
 }
 
-} // namespace
-} // namespace brace
+}
+}

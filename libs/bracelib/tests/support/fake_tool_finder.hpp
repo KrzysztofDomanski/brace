@@ -31,4 +31,4 @@ private:
     std::map<std::string, std::filesystem::path, std::less<>> tools_;
 };
 
-} // namespace brace
+}

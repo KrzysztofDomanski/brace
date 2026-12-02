@@ -18,4 +18,4 @@ bool prepare_stderr_for_color() noexcept {
     return SetConsoleMode(stderr_handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0;
 }
 
-} // namespace brace
+}

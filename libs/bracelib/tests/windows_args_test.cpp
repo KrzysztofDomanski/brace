@@ -170,4 +170,4 @@ TEST(JoinWindowsCommandLine, IsEmptyForNoArguments) {
     EXPECT_EQ(brace::join_windows_command_line({}), "");
 }
 
-} // namespace
+}

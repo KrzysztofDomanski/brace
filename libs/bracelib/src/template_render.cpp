@@ -92,7 +92,7 @@ constexpr std::string_view key_characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345678
     return rendered;
 }
 
-} // namespace
+}
 
 std::string render_template(std::string_view text, const TemplateVars& vars) {
     std::string rendered;
@@ -125,4 +125,4 @@ std::filesystem::path render_template_path(std::string_view relative, const Temp
     return rendered;
 }
 
-} // namespace brace
+}

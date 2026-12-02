@@ -40,4 +40,4 @@ public:
     ManifestError(const SourceLocation& location, std::string_view message);
 };
 
-} // namespace brace
+}

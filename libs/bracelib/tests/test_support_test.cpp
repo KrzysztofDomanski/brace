@@ -108,4 +108,4 @@ TEST(FakeToolFinder, FindsOnlyAddedTools) {
     EXPECT_EQ(tools.find("ninja"), std::nullopt);
 }
 
-} // namespace
+}

@@ -262,4 +262,4 @@ TEST(MembersArrayEdit, ReportsAMalformedFileWithItsLine) {
     }
 }
 
-} // namespace
+}

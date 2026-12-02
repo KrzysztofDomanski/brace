@@ -151,5 +151,5 @@ TEST(PresetBuildDir, IsBuildSlashPresetUnderTheRoot) {
               std::filesystem::path("/work") / "demo" / "build" / "asan");
 }
 
-} // namespace
-} // namespace brace
+}
+}

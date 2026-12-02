@@ -14,4 +14,4 @@ namespace brace {
 [[nodiscard]] std::optional<std::string> read_capped(const std::filesystem::path& file,
                                                      std::size_t max_bytes);
 
-} // namespace brace
+}

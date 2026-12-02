@@ -95,7 +95,7 @@ private:
     std::vector<std::filesystem::path> files_;
 };
 
-} // namespace
+}
 
 std::vector<std::filesystem::path> member_sources(const Workspace& workspace, const Member* only) {
     SourceCollector collector(workspace);
@@ -142,4 +142,4 @@ std::vector<std::vector<std::string>> batch_arguments(const std::vector<std::str
     return batches;
 }
 
-} // namespace brace
+}

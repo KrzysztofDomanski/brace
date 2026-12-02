@@ -117,4 +117,4 @@ find_built_executable(const std::filesystem::path& build_dir, std::string_view t
                                                      std::string_view preset,
                                                      std::string_view target);
 
-} // namespace brace
+}

@@ -119,7 +119,7 @@ std::string escape_control_byte(std::uint8_t byte) {
     }
 }
 
-} // namespace
+}
 
 bool is_valid_utf8(std::string_view text) {
     while (!text.empty()) {
@@ -219,4 +219,4 @@ std::string comma_separated(const std::vector<std::string>& items) {
     return joined;
 }
 
-} // namespace brace
+}

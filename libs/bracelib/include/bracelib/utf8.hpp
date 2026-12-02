@@ -52,4 +52,4 @@ namespace brace {
 // The items joined with ", " for a message, such as "core, server".
 [[nodiscard]] std::string comma_separated(const std::vector<std::string>& items);
 
-} // namespace brace
+}

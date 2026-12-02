@@ -64,4 +64,4 @@ private:
 [[nodiscard]] std::filesystem::path require_tool(const ToolFinder& tools, std::string_view name,
                                                  std::string_view install_hint);
 
-} // namespace brace
+}

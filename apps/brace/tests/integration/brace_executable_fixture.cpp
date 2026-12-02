@@ -44,7 +44,7 @@ std::optional<int> llvm_major_version(std::string_view version_output) {
     return major;
 }
 
-} // namespace
+}
 
 void BraceExecutable::SetUp() {
     if (const std::optional<std::string> reason = missing_build_tool()) {
@@ -139,4 +139,4 @@ std::string_view first_line(std::string_view text) noexcept {
     return text.substr(0, text.find_first_of("\r\n"));
 }
 
-} // namespace brace::integration
+}

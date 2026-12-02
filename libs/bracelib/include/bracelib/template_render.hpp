@@ -24,4 +24,4 @@ using TemplateVars = std::map<std::string, std::string, std::less<>>;
 [[nodiscard]] std::filesystem::path render_template_path(std::string_view relative,
                                                          const TemplateVars& vars);
 
-} // namespace brace
+}

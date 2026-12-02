@@ -93,4 +93,4 @@ TEST(EntriesOf, NamesAFolderItCannotListRelativeToTheRoot) {
     }
 }
 
-} // namespace
+}

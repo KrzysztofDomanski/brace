@@ -69,7 +69,7 @@ std::string_view as_text(const unsigned char (&bytes)[size]) noexcept {
     return {reinterpret_cast<const char*>(bytes), size};
 }
 
-${arrays}} // namespace
+${arrays}}
 
 std::span<const EmbeddedFile> embedded_templates() noexcept {
     static const std::array<EmbeddedFile, ${file_count}> files{
@@ -77,7 +77,7 @@ ${entries}    };
     return files;
 }
 
-} // namespace brace
+}
 ")
 file(COPY_FILE "${OUTPUT_FILE}.tmp" "${OUTPUT_FILE}" ONLY_IF_DIFFERENT)
 file(REMOVE "${OUTPUT_FILE}.tmp")

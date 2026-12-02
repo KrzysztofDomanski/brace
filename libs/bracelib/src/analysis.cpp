@@ -397,7 +397,7 @@ std::vector<Command> llvm_commands(const Workspace& workspace, const CoverageToo
     return {merge, report, show};
 }
 
-} // namespace
+}
 
 std::vector<std::pair<std::string, std::string>> sanitizer_env(const Environment& env,
                                                                const HostInfo& host) {
@@ -591,4 +591,4 @@ std::vector<Command> coverage_report_commands(const Workspace& workspace,
     return {};
 }
 
-} // namespace brace
+}

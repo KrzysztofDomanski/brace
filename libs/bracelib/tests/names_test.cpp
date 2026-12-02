@@ -297,4 +297,4 @@ TEST(ValidateName, RefusesExactlyTheMemberNamesTheDeviceRuleMatches) {
     }
 }
 
-} // namespace
+}

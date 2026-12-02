@@ -18,4 +18,4 @@ namespace brace {
                                                 const std::vector<std::string>& members,
                                                 const std::filesystem::path& file);
 
-} // namespace brace
+}

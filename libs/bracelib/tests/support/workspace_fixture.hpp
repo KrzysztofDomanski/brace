@@ -92,4 +92,4 @@ public:
     bool dry_run = false;
 };
 
-} // namespace brace
+}

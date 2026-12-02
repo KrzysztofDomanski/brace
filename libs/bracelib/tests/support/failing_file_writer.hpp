@@ -60,4 +60,4 @@ private:
     int calls_ = 0;
 };
 
-} // namespace brace
+}

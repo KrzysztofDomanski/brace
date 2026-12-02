@@ -30,4 +30,4 @@ public:
     [[nodiscard]] std::optional<std::string> get(std::string_view name) const override;
 };
 
-} // namespace brace
+}

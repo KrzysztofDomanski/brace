@@ -11,4 +11,4 @@ namespace @@NAME_ID@@ {
 [[nodiscard]]
 @@NAME_UPPER@@_EXPORT int add(int lhs, int rhs);
 
-} // namespace @@NAME_ID@@
+}

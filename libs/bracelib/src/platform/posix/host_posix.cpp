@@ -18,4 +18,4 @@ HostInfo detect_host() noexcept {
     return {.os = os, .arm64 = arm64};
 }
 
-} // namespace brace
+}

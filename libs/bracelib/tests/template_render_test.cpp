@@ -146,5 +146,5 @@ TEST(RenderTemplatePath, RejectsADotDotSegment) {
     EXPECT_THROW(static_cast<void>(render_template_path("@@NAME@@/x", parent)), Error);
 }
 
-} // namespace
-} // namespace brace
+}
+}

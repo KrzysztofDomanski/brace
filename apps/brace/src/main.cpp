@@ -109,7 +109,7 @@ int run_brace() {
 
 #endif
 
-} // namespace
+}
 
 #ifdef _WIN32
 

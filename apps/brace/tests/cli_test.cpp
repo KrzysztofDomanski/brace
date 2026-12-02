@@ -667,4 +667,4 @@ TEST(Cli, CreatesAWorkspaceAtANonAsciiPath) {
                                                  "src" / "main.cpp"));
 }
 
-} // namespace
+}

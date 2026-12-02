@@ -14,4 +14,4 @@ namespace brace {
 [[noreturn]] void throw_last_error(std::string_view context, std::wstring_view subject);
 [[noreturn]] void throw_last_error(std::string_view context);
 
-} // namespace brace
+}

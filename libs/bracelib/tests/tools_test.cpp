@@ -408,4 +408,4 @@ TEST(RequireTool, NamesTheMissingToolAndWhatToDo) {
     }
 }
 
-} // namespace
+}

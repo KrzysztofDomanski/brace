@@ -21,4 +21,4 @@ struct HostInfo {
 // src/platform/ so no other file needs platform macros.
 [[nodiscard]] HostInfo detect_host() noexcept;
 
-} // namespace brace
+}

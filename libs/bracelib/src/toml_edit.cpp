@@ -77,7 +77,7 @@ std::string_view leading_whitespace(std::string_view line) {
     return line.substr(0, end == std::string_view::npos ? line.size() : end);
 }
 
-} // namespace
+}
 
 std::string replace_members_array(std::string_view text, const std::vector<std::string>& members,
                                   const std::filesystem::path& file) {
@@ -102,4 +102,4 @@ std::string replace_members_array(std::string_view text, const std::vector<std::
     return edited;
 }
 
-} // namespace brace
+}

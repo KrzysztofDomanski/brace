@@ -527,5 +527,5 @@ TEST(RemoveTree, RefusesADeepFolderEndingInADotBeforeDeletingItsSiblings) {
     EXPECT_TRUE(fs::exists(verbatim_path(dotted / "inner")));
 }
 
-} // namespace
-} // namespace brace
+}
+}

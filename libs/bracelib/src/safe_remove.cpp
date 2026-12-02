@@ -112,7 +112,7 @@ std::vector<Removal> removals_below(const Workspace& workspace,
     return removals;
 }
 
-} // namespace
+}
 
 std::filesystem::path clean_target(const Workspace& workspace,
                                    const std::optional<std::string>& preset) {
@@ -181,4 +181,4 @@ void remove_tree(FileWriter& files, const Workspace& workspace,
     files.remove_empty_directory(folder);
 }
 
-} // namespace brace
+}

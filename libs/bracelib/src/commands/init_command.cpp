@@ -126,7 +126,7 @@ void report_uncommitted_files(Context& ctx, bool has_users_files) {
     }
 }
 
-} // namespace
+}
 
 int run_init(Context& ctx, const InitRequest& request) {
     const std::filesystem::path folder =
@@ -156,4 +156,4 @@ int run_init(Context& ctx, const InitRequest& request) {
     return 0;
 }
 
-} // namespace brace
+}

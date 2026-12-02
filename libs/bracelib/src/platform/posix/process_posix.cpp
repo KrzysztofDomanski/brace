@@ -200,7 +200,7 @@ bool is_standard_stream(int descriptor) noexcept {
     return descriptor == STDIN_FILENO || descriptor == STDOUT_FILENO || descriptor == STDERR_FILENO;
 }
 
-} // namespace
+}
 
 int SystemProcessRunner::run(const Command& command) {
     const std::filesystem::path program = program_to_start(command);
@@ -248,4 +248,4 @@ CapturedOutput SystemProcessRunner::capture(const Command& command) {
     return {.exit_code = wait_for_exit(process, command.program), .output = std::move(output)};
 }
 
-} // namespace brace
+}

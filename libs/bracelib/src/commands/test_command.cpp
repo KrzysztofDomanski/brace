@@ -42,7 +42,7 @@ void warn_when_no_test_matched(Context& ctx, const Workspace& workspace, std::st
                           ", so no tests ran; list the names with `brace test -- -N`");
 }
 
-} // namespace
+}
 
 int run_test(Context& ctx, const TestRequest& request) {
     const Workspace workspace = require_workspace(ctx.cwd());
@@ -74,4 +74,4 @@ int run_test(Context& ctx, const TestRequest& request) {
     return tested;
 }
 
-} // namespace brace
+}

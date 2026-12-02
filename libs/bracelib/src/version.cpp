@@ -6,4 +6,4 @@ std::string_view version() noexcept {
     return BRACE_VERSION;
 }
 
-} // namespace brace
+}

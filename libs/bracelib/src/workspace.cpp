@@ -312,7 +312,7 @@ RunTarget app_to_run(const Workspace& workspace, const std::optional<std::string
     return {.member = apps.front(), .target = apps.front()->name};
 }
 
-} // namespace
+}
 
 std::optional<std::string> member_path_problem(const std::filesystem::path& root,
                                                std::string_view entry) {
@@ -448,4 +448,4 @@ RunTarget select_run_target(const Workspace& workspace, const std::optional<std:
     return {.member = &owner, .target = owner.name + "_example_" + *example};
 }
 
-} // namespace brace
+}

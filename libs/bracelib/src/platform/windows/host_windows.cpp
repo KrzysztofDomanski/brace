@@ -11,4 +11,4 @@ HostInfo detect_host() noexcept {
     return {.os = HostOs::windows, .arm64 = arm64};
 }
 
-} // namespace brace
+}

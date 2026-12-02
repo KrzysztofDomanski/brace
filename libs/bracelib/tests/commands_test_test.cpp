@@ -347,5 +347,5 @@ TEST(TestCommand, MissingCtestIsAnError) {
     }
 }
 
-} // namespace
-} // namespace brace
+}
+}

@@ -256,7 +256,7 @@ std::string read_to_end(const UniqueHandle& pipe, std::string_view program) {
     return output;
 }
 
-} // namespace
+}
 
 int SystemProcessRunner::run(const Command& command) {
     const std::filesystem::path program = program_to_start(command);
@@ -307,4 +307,4 @@ CapturedOutput SystemProcessRunner::capture(const Command& command) {
     return {.exit_code = wait_for_exit(process, command.program), .output = std::move(output)};
 }
 
-} // namespace brace
+}

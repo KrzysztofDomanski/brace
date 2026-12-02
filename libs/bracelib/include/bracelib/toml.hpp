@@ -79,4 +79,4 @@ private:
 // that parse_toml rejects.
 [[nodiscard]] bool declares_table(std::string_view text, std::string_view table) noexcept;
 
-} // namespace brace
+}

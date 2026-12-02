@@ -25,10 +25,10 @@ struct CommandRunner {
     int operator()(const CleanRequest& request) const { return run_clean(*ctx, request); }
 };
 
-} // namespace
+}
 
 int dispatch(Context& ctx, const Request& request) {
     return std::visit(CommandRunner{.ctx = &ctx}, request);
 }
 
-} // namespace brace
+}

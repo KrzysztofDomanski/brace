@@ -29,4 +29,4 @@ std::string describe_system_error(const std::error_code& error) {
 ManifestError::ManifestError(const SourceLocation& location, std::string_view message)
     : Error(format_location(location) + ": " + std::string(message)) {}
 
-} // namespace brace
+}

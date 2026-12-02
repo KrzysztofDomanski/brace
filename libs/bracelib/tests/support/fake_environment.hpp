@@ -30,4 +30,4 @@ private:
     std::map<std::string, std::string, std::less<>> variables_;
 };
 
-} // namespace brace
+}

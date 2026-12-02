@@ -339,5 +339,5 @@ TEST(FmtCommand, AMemberFolderStartingWithADashNeverBecomesAnOption) {
     EXPECT_TRUE(test.fixture.harness.runner.commands().empty());
 }
 
-} // namespace
-} // namespace brace
+}
+}

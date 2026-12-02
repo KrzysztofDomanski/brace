@@ -48,4 +48,4 @@ private:
     bool dry_run_ = false;
 };
 
-} // namespace brace
+}

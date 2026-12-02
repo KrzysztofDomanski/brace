@@ -130,7 +130,7 @@ void write_workspace(const std::filesystem::path& root, std::span<char*> args) {
     }
 }
 
-} // namespace
+}
 
 int main(int argc, char** argv) {
     const std::span<char*> args(argv, static_cast<std::size_t>(argc));

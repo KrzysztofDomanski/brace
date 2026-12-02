@@ -37,4 +37,4 @@ public:
     FakeEnvironment env;
 };
 
-} // namespace brace
+}

@@ -104,4 +104,4 @@ private:
     const ToolFinder* tools_;
 };
 
-} // namespace brace
+}

@@ -72,4 +72,4 @@ inline bool make_file_symlink(const std::filesystem::path& target,
     return !error;
 }
 
-} // namespace brace
+}

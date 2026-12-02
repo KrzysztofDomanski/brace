@@ -41,4 +41,4 @@ namespace brace {
 // Deletes build/, or build/<profile>, never following links out of it (R16).
 [[nodiscard]] int run_clean(Context& ctx, const CleanRequest& request);
 
-} // namespace brace
+}

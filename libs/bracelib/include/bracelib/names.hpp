@@ -31,4 +31,4 @@ void validate_name(std::string_view name, std::string_view what);
 // The identifier in upper case, for macros and CMake options ("my-app" -> "MY_APP").
 [[nodiscard]] std::string macro_prefix(std::string_view name);
 
-} // namespace brace
+}

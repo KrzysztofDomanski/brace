@@ -59,7 +59,7 @@ std::string format_row(const std::vector<std::string>& row,
     return line;
 }
 
-} // namespace
+}
 
 Console::Console(std::ostream& out, std::ostream& err, bool color, bool quiet)
     : out_(&out), err_(&err), color_(color), quiet_(quiet) {}
@@ -115,4 +115,4 @@ bool should_use_color(bool stderr_is_tty, const Environment& env) {
     return stderr_is_tty && !env.get("NO_COLOR").has_value();
 }
 
-} // namespace brace
+}

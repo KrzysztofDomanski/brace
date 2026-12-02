@@ -10,4 +10,4 @@ TEST(DetectHost, RecognisesTheBuildPlatform) {
     EXPECT_NE(brace::detect_host().os, brace::HostOs::other);
 }
 
-} // namespace
+}

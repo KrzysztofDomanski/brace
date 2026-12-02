@@ -47,4 +47,4 @@ public:
     void remove_empty_directory(const std::filesystem::path& path) override;
 };
 
-} // namespace brace
+}

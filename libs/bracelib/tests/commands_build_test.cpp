@@ -186,5 +186,5 @@ TEST(BuildCommand, DryRunPrintsTheCommandsWithoutConfiguring) {
     EXPECT_FALSE(fs::exists(fixture.root / "build"));
 }
 
-} // namespace
-} // namespace brace
+}
+}

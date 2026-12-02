@@ -1177,4 +1177,4 @@ TEST(SelectRunTarget, ExampleNameMustBeAValidName) {
     }
 }
 
-} // namespace
+}

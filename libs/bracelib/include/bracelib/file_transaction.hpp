@@ -70,4 +70,4 @@ private:
     std::size_t replaced_count_ = 0;
 };
 
-} // namespace brace
+}

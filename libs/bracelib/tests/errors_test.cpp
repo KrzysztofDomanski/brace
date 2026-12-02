@@ -49,4 +49,4 @@ TEST(UsageError, IsNotAManifestError) {
     static_assert(!std::is_base_of_v<brace::UsageError, brace::ManifestError>);
 }
 
-} // namespace
+}

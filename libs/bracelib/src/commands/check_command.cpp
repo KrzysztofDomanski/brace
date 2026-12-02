@@ -61,7 +61,7 @@ CheckResult timed_step(Context& ctx, CheckKind kind) {
             .elapsed = elapsed};
 }
 
-} // namespace
+}
 
 int run_check(Context& ctx, const CheckRequest& request) {
     // Outside a workspace this fails before the plan looks for tools.
@@ -83,4 +83,4 @@ int run_check(Context& ctx, const CheckRequest& request) {
     return any_failed ? some_check_failed : 0;
 }
 
-} // namespace brace
+}

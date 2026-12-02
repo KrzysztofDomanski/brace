@@ -45,4 +45,4 @@ private:
 // (to any value, even empty).
 [[nodiscard]] bool should_use_color(bool stderr_is_tty, const Environment& env);
 
-} // namespace brace
+}

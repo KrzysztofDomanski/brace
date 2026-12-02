@@ -31,7 +31,7 @@ constexpr std::size_t max_quoted_length = 64;
     return "this system";
 }
 
-} // namespace
+}
 
 void validate_preset_name(std::string_view name) {
     if (!is_preset_name(name)) {
@@ -107,4 +107,4 @@ std::filesystem::path preset_build_dir(const Workspace& workspace, std::string_v
     return build_root(workspace) / path_from_utf8(preset);
 }
 
-} // namespace brace
+}

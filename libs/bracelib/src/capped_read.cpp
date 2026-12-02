@@ -21,7 +21,7 @@ constexpr std::size_t chunk_bytes = std::size_t{16} * 1024;
                 "; check that it exists and is readable");
 }
 
-} // namespace
+}
 
 std::optional<std::string> read_capped(const std::filesystem::path& file, std::size_t max_bytes) {
     std::ifstream stream(file, std::ios::binary);
@@ -43,4 +43,4 @@ std::optional<std::string> read_capped(const std::filesystem::path& file, std::s
     return text;
 }
 
-} // namespace brace
+}

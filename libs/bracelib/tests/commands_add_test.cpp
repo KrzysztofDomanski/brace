@@ -741,5 +741,5 @@ TEST(AddCommand, RollsBackEverythingWhenTheRootCMakeListsCannotBeReplaced) {
     EXPECT_FALSE(fs::exists(fixture.root / "libs"));
 }
 
-} // namespace
-} // namespace brace
+}
+}

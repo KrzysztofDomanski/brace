@@ -26,4 +26,4 @@ int run_clean(Context& ctx, const CleanRequest& request) {
     return 0;
 }
 
-} // namespace brace
+}

@@ -164,5 +164,5 @@ TEST(InitRepository, StopsBeforeTheCommitWhenGitFailsAndSaysWhatIsLeft) {
               "repository\n");
 }
 
-} // namespace
-} // namespace brace
+}
+}

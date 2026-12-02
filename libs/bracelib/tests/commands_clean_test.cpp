@@ -206,5 +206,5 @@ TEST(CleanCommand, RefusesAJunctionNamedOnlyDotsAndKeepsEverything) {
     EXPECT_TRUE(fs::exists(dev / "CMakeCache.txt"));
 }
 
-} // namespace
-} // namespace brace
+}
+}

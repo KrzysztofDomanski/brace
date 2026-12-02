@@ -40,4 +40,4 @@ void remove_files_with_extension(FileWriter& files, const Workspace& workspace,
 void remove_tree(FileWriter& files, const Workspace& workspace,
                  const std::filesystem::path& folder);
 
-} // namespace brace
+}

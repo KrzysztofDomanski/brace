@@ -79,7 +79,7 @@ int format_files(Context& ctx, const Workspace& workspace, const std::string& pr
     return exit_code;
 }
 
-} // namespace
+}
 
 int run_fmt(Context& ctx, const FmtRequest& request) {
     const Workspace workspace = require_workspace(ctx.cwd());
@@ -96,4 +96,4 @@ int run_fmt(Context& ctx, const FmtRequest& request) {
     return format_files(ctx, workspace, program, files);
 }
 
-} // namespace brace
+}

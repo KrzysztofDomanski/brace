@@ -529,7 +529,7 @@ int execute(const Invocation& invocation, Console& console, const Environment& e
     }
 }
 
-} // namespace
+}
 
 ParseOutcome parse_command_line(const std::vector<std::string>& args, std::ostream& out,
                                 Console& console) {
@@ -586,4 +586,4 @@ int run(const std::vector<std::string>& args, std::ostream& out, std::ostream& e
     return execute(*outcome.invocation, console, env);
 }
 
-} // namespace brace::cli
+}

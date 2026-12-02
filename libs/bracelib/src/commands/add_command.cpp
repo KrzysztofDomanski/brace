@@ -187,7 +187,7 @@ Member planned_member(const Context& ctx, const Workspace& workspace, const AddR
     return member;
 }
 
-} // namespace
+}
 
 int run_add(Context& ctx, const AddRequest& request) {
     const Workspace workspace = require_workspace(ctx.cwd());
@@ -207,4 +207,4 @@ int run_add(Context& ctx, const AddRequest& request) {
     return 0;
 }
 
-} // namespace brace
+}

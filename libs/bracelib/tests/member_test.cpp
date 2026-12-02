@@ -139,4 +139,4 @@ TEST(DefaultMemberPath, PutsLibrariesUnderLibs) {
         "libs/plug");
 }
 
-} // namespace
+}

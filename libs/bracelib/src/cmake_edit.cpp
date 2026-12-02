@@ -207,7 +207,7 @@ std::size_t insertion_index(const std::vector<std::string_view>& lines, BlockBou
     return entry.is_library ? after_last_library : block.end;
 }
 
-} // namespace
+}
 
 std::string add_member_to_block(std::string_view cmake_text, const BlockEntry& entry,
                                 const std::vector<std::string>& library_paths) {
@@ -255,4 +255,4 @@ std::optional<std::vector<std::string>> declared_examples(std::string_view cmake
     return examples;
 }
 
-} // namespace brace
+}

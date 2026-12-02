@@ -23,7 +23,7 @@ void warn_when_example_is_undeclared(Context& ctx, const Workspace& workspace,
     }
 }
 
-} // namespace
+}
 
 int run_run(Context& ctx, const RunRequest& request) {
     const Workspace workspace = require_workspace(ctx.cwd());
@@ -47,4 +47,4 @@ int run_run(Context& ctx, const RunRequest& request) {
     return ctx.runner().run(program);
 }
 
-} // namespace brace
+}

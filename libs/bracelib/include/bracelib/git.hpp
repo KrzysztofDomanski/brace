@@ -17,4 +17,4 @@ namespace brace {
 void init_repository(Context& ctx, const std::filesystem::path& root,
                      const std::vector<std::filesystem::path>& files);
 
-} // namespace brace
+}

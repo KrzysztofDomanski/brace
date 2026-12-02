@@ -49,7 +49,7 @@ int run_tests_under_valgrind(Context& ctx, const Workspace& workspace,
     return run_test(ctx, test);
 }
 
-} // namespace
+}
 
 int run_valgrind(Context& ctx, const ValgrindRequest& request) {
     const Workspace workspace = require_workspace(ctx.cwd());
@@ -61,4 +61,4 @@ int run_valgrind(Context& ctx, const ValgrindRequest& request) {
     return run_tests_under_valgrind(ctx, workspace, request, valgrind);
 }
 
-} // namespace brace
+}

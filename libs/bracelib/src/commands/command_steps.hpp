@@ -58,4 +58,4 @@ void report_created_workspace(Context& ctx, const Member& member, std::string_vi
 [[nodiscard]] int run_in_batches(Context& ctx, const Command& base,
                                  const std::vector<std::string>& files);
 
-} // namespace brace
+}

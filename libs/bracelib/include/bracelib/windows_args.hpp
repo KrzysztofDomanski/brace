@@ -26,4 +26,4 @@ namespace brace {
 // or ends in a backslash.
 [[nodiscard]] std::string join_windows_command_line(const std::vector<std::string>& arguments);
 
-} // namespace brace
+}

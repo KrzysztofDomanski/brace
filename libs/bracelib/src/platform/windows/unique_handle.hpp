@@ -36,4 +36,4 @@ private:
     HANDLE handle_ = nullptr;
 };
 
-} // namespace brace
+}

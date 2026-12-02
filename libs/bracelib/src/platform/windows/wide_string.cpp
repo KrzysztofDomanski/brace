@@ -18,7 +18,7 @@ void require_int_length(std::size_t size, std::string_view what) {
     }
 }
 
-} // namespace
+}
 
 std::wstring wide_from_utf8(std::string_view text, std::string_view what) {
     if (text.empty()) {
@@ -53,4 +53,4 @@ std::string utf8_from_wide(std::wstring_view text, std::string_view what) {
     return narrow;
 }
 
-} // namespace brace
+}

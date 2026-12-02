@@ -352,4 +352,4 @@ TEST(DeclaredExamples, GivesUpOnCallsItCannotReadWithoutCMake) {
     }
 }
 
-} // namespace
+}

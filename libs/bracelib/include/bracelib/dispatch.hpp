@@ -9,4 +9,4 @@ namespace brace {
 // are thrown (Error, UsageError) for the CLI to print.
 [[nodiscard]] int dispatch(Context& ctx, const Request& request);
 
-} // namespace brace
+}

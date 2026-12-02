@@ -302,5 +302,5 @@ TEST(LintCommand, NoFileArgumentCanBeReadAsAnOption) {
     }
 }
 
-} // namespace
-} // namespace brace
+}
+}

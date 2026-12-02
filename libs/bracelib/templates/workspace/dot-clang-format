@@ -14,7 +14,7 @@ AlwaysBreakTemplateDeclarations: Yes
 BreakBeforeBraces: Attach
 InsertBraces: true
 InsertNewlineAtEOF: true
-FixNamespaceComments: true
+FixNamespaceComments: false
 NamespaceIndentation: None
 SortIncludes: CaseSensitive
 IncludeBlocks: Regroup

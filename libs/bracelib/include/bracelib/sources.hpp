@@ -46,4 +46,4 @@ file_arguments(const std::vector<std::filesystem::path>& files);
 [[nodiscard]] std::vector<std::vector<std::string>>
 batch_arguments(const std::vector<std::string>& args, std::size_t limit);
 
-} // namespace brace
+}

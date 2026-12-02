@@ -38,4 +38,4 @@ struct ParseOutcome {
 // 2 usage error, or the exit code of the child process a command passed through.
 [[nodiscard]] int run(const std::vector<std::string>& args, std::ostream& out, std::ostream& err);
 
-} // namespace brace::cli
+}

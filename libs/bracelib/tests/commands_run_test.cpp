@@ -324,5 +324,5 @@ TEST(RunCommand, MemberChoosesTheLibraryWhoseExampleRuns) {
     EXPECT_EQ(commands.at(1).args, (Args{"x y"}));
 }
 
-} // namespace
-} // namespace brace
+}
+}

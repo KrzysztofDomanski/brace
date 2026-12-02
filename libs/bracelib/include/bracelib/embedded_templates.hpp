@@ -15,4 +15,4 @@ struct EmbeddedFile {
 // libs/bracelib/cmake/EmbedTemplates.cmake generates at build time.
 [[nodiscard]] std::span<const EmbeddedFile> embedded_templates() noexcept;
 
-} // namespace brace
+}

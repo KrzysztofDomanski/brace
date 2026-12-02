@@ -14,4 +14,4 @@ namespace brace {
 // Throws Error "<what> is not valid Unicode" when the text holds an unpaired surrogate.
 [[nodiscard]] std::string utf8_from_wide(std::wstring_view text, std::string_view what);
 
-} // namespace brace
+}

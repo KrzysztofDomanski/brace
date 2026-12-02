@@ -74,4 +74,4 @@ private:
 // `text` up to its first line break, or all of it when there is none.
 [[nodiscard]] std::string_view first_line(std::string_view text) noexcept;
 
-} // namespace brace::integration
+}

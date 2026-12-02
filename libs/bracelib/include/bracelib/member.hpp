@@ -43,4 +43,4 @@ struct Member {
 // these with other members' targets ignoring case (D3).
 [[nodiscard]] std::vector<std::string> member_targets(const Member& member);
 
-} // namespace brace
+}

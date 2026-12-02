@@ -31,4 +31,4 @@ struct BlockEntry {
 [[nodiscard]] std::optional<std::vector<std::string>> declared_examples(std::string_view cmake_text,
                                                                         std::string_view member);
 
-} // namespace brace
+}
