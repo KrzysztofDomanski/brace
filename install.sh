@@ -9,7 +9,7 @@
 # folder to PATH in your shell's startup file. It needs no root.
 #
 # Environment variables, set for sh rather than curl:
-#   curl -fsSL https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.sh | BRACE_VERSION=0.1.1 sh
+#   curl -fsSL https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.sh | BRACE_VERSION=0.1.2 sh
 #
 #   BRACE_VERSION         version to install, X.Y.Z or vX.Y.Z (default: latest)
 #   BRACE_INSTALL_DIR     install folder (default: $HOME/.local/bin)

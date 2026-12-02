@@ -35,17 +35,17 @@ The 0.1.0 macOS build needs macOS 26 (it had no minimum set); 0.1.1 and later ne
 
 | Variable (both installers) | Effect |
 |---|---|
-| `BRACE_VERSION` | Version to install, `0.1.1` or `v0.1.1`. Default: latest |
+| `BRACE_VERSION` | Version to install, `0.1.2` or `v0.1.2`. Default: latest |
 | `BRACE_INSTALL_DIR` | Install folder. `install.sh` needs an absolute path; `install.ps1` resolves a relative one against the current folder and refuses `;` or `%` |
 | `BRACE_NO_MODIFY_PATH` | `1` leaves `PATH` and startup files alone and prints what to add |
 | `BRACE_DOWNLOAD_BASE` | Mirror instead of `https://github.com/KrzysztofDomanski/brace/releases`; `SHA256SUMS` comes from it too, so trust it. `<base>/latest` must redirect to a URL ending in `/tag/v<version>`; assets at `<base>/download/v<version>/<asset>`. `https://` only; `http://` warns, for tests |
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.sh | BRACE_VERSION=0.1.1 sh
+curl -fsSL https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.sh | BRACE_VERSION=0.1.2 sh
 ```
 
 ```powershell
-$env:BRACE_VERSION = '0.1.1'; irm https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.ps1 | iex
+$env:BRACE_VERSION = '0.1.2'; irm https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.ps1 | iex
 ```
 
 Startup file, from `$SHELL`: `~/.bashrc` for bash (plus `~/.bash_profile` on macOS), `${ZDOTDIR:-$HOME}/.zshrc` for zsh, `~/.config/fish/conf.d/brace.fish` for fish (under `$XDG_CONFIG_HOME` if set), `~/.profile` otherwise. `install.sh` adds this line once, and only if the folder is not on `PATH`:
@@ -74,11 +74,11 @@ As a file it exits 1 on failure and, if it changed `PATH`, tells you to open a n
 
 ### Manual download
 
-Each `v*` release has `brace-0.1.1-Linux-x86_64.tar.gz`, `brace-0.1.1-Darwin-arm64.tar.gz` and `brace-0.1.1-Windows-AMD64.zip`, each holding `bin/brace` (`bin/brace.exe`) and this README in `share/doc/brace/`. Unpack one and put its `bin/` on `PATH` (your user `PATH` on Windows):
+Each `v*` release has `brace-0.1.2-Linux-x86_64.tar.gz`, `brace-0.1.2-Darwin-arm64.tar.gz` and `brace-0.1.2-Windows-AMD64.zip`, each holding `bin/brace` (`bin/brace.exe`) and this README in `share/doc/brace/`. Unpack one and put its `bin/` on `PATH` (your user `PATH` on Windows):
 
 ```sh
-tar xzf brace-0.1.1-Linux-x86_64.tar.gz
-export PATH="$PWD/brace-0.1.1-Linux-x86_64/bin:$PATH"
+tar xzf brace-0.1.2-Linux-x86_64.tar.gz
+export PATH="$PWD/brace-0.1.2-Linux-x86_64/bin:$PATH"
 brace --version
 ```
 
@@ -86,7 +86,7 @@ To verify, put the release's `SHA256SUMS` in the same folder and run:
 
 - Linux: `sha256sum -c --ignore-missing SHA256SUMS`
 - macOS: `shasum -a 256 -c --ignore-missing SHA256SUMS`
-- Windows: `Get-FileHash brace-0.1.1-Windows-AMD64.zip`; compare with the zip's line in `SHA256SUMS`, ignoring case.
+- Windows: `Get-FileHash brace-0.1.2-Windows-AMD64.zip`; compare with the zip's line in `SHA256SUMS`, ignoring case.
 
 The Linux binary links libstdc++ statically but needs glibc 2.39+. The Windows binary links the C runtime statically.
 
@@ -187,7 +187,7 @@ brace reads only these keys. `members` stays on one line up to 100 columns, else
 | Global option (before or after the command) | Effect |
 |---|---|
 | `--help`, `-h` | Help for brace or one command, with an example |
-| `--version` | Prints `brace 0.1.1` |
+| `--version` | Prints `brace 0.1.2` |
 | `-q`, `--quiet` | Hide the `> command` lines |
 | `--dry-run` | Print the commands and files brace would run and write, and do neither |
 
@@ -339,7 +339,7 @@ A `v*` tag runs `.github/workflows/release.yml`, which builds `dist` on all thre
 3. Check that `gh release view vX.Y.Z` lists five archives and `SHA256SUMS`.
 4. With [homebrew-brace](https://github.com/KrzysztofDomanski/homebrew-brace) and [scoop-brace](https://github.com/KrzysztofDomanski/scoop-brace) cloned next to brace, run `python scripts/update_packages.py --version X.Y.Z --tap ../homebrew-brace --bucket ../scoop-brace`. It rewrites version, URLs and hashes in `Formula/brace.rb` and `bucket/brace.json` from the release's `SHA256SUMS` (or `--sums <file>`), and runs no git.
 5. Optional, on Windows: `scoop bucket add brace C:/path/to/scoop-brace`, `scoop install brace`, `brace --version`, `scoop uninstall brace`, `scoop bucket rm brace`. Scoop needs forward slashes and at least two folders between drive and clone: `C:/src/git/scoop-brace` works, `C:\src\scoop-brace` and `D:/src/scoop-brace` do not.
-6. Review, commit and push both repos. Each repo's `.github/workflows/tests.yml` checks the change: the tap runs `.github/scripts/check-formula.sh`, `brew style`, `brew audit --strict`, `brew install` and `brew test`; the bucket runs `.github/scripts/check-commits.ps1` on each new commit and installs with Scoop. If you changed the macOS minimum in `release.yml`, update `depends_on macos:` in the formula and the template in `check-formula.sh` in the same commit. Both CI checks refuse a version lower than the previous one, so a deliberate rollback has to go through a pull request that edits the check. Do not count on the check for direct pushes: the tap compares a push to `main` only with the commit before it, so a multi-commit push or a merge can slip past.
+6. Review, commit and push both repos. Each repo's `.github/workflows/tests.yml` checks the change: the tap runs `.github/scripts/check-formula.sh`, `brew style`, `brew audit --strict`, `brew install` and `brew test`; the bucket runs `.github/scripts/check-commits.ps1` on each new commit and installs with Scoop. If you changed the macOS minimum in `release.yml`, update `depends_on macos:` in the formula and the template in `check-formula.sh` in the same commit. Both CI checks refuse a version lower than the previous one, so a deliberate rollback has to go through a pull request that edits the check. On a push to `main`, both also compare the result with what `main` held before the push.
 7. Run `gh workflow run verify-install.yml -f version=X.Y.Z`. It installs the latest release with `install.sh`, `install.ps1` (PowerShell 5.1 and 7), Homebrew and Scoop, and fails unless each prints X.Y.Z; its `unsupported-mac` job checks that `install.sh` and `brew install` refuse an Intel Mac.
 
 ## License

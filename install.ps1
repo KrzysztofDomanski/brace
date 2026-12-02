@@ -5,7 +5,7 @@ and adds that folder to your user PATH. It needs no admin rights.
 
 Usage, in Windows PowerShell 5.1 or PowerShell 7. Set any of the variables below
 in the same session first:
-    $env:BRACE_VERSION = '0.1.1'
+    $env:BRACE_VERSION = '0.1.2'
     irm https://raw.githubusercontent.com/KrzysztofDomanski/brace/main/install.ps1 | iex
 
 Environment variables:

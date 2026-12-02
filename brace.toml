@@ -1,6 +1,6 @@
 [workspace]
 name = "brace"
-version = "0.1.1"
+version = "0.1.2"
 std = 20
 members = ["libs/bracelib", "apps/brace"]
 
